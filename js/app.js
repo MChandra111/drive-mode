@@ -147,6 +147,9 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 const go = (hash) => { location.hash = hash; };
+// Swap the current page for another in history, so Back skips it (used to open a drive from a loop page:
+// Back from the drive then returns to the list, not to a page that just leads back into the drive).
+const swap = (hash) => { location.replace(hash); };
 const back = () => (history.length > 1 ? history.back() : go("#/"));
 
 // ---------------------------------------------------------------- "continue your drive" banner
@@ -378,8 +381,8 @@ async function renderLoop(loop) {
   </div>`;
 
   $("#back").onclick = back;
-  $("#start").onclick = () => go(`#/drive/${loop.id}`);
-  $("#sim").onclick = () => go(`#/drive/${loop.id}/sim`);
+  $("#start").onclick = () => swap(`#/drive/${loop.id}`);
+  $("#sim").onclick = () => swap(`#/drive/${loop.id}/sim`);
   $("#toStart").onclick = () => { location.href = G.directionsToUrl(loop.start, loop.startName, settings.mapsApp === "apple"); };
   $("#exact").onclick = (e) => openExactRoute(loop, e.currentTarget);
   $("#gpx").onclick = () => saveGpx(loop, route);
@@ -598,7 +601,7 @@ async function renderDrive(loop, sim) {
     </div>
     <div class="overlay" id="startOv"><div class="box">
       <h2>${esc(loop.name)}</h2>
-      <p>${sim ? "Preview: simulated GPS drives the loop at 6× speed." : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
+      <p>${sim ? "Preview: simulated GPS drives the loop at the speed limit, 6× faster than real time." : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
       ${route.fallback ? `<p><b>Rough shape only:</b> no turn cues until the route is built.</p>` : ""}
       ${!sim && sunNow ? `<p class="sun">${sunNow}</p>` : ""}
       ${resumable ? `<button class="btn primary big" id="go">Continue · ${G.fmtMiles(resumable.left)} left</button>
@@ -621,14 +624,14 @@ async function renderDrive(loop, sim) {
     map.on("rotatestart", (e) => { if (e.originalEvent) stopFollow(); });
   }
 
-  $("#cancel").onclick = back;
+  $("#cancel").onclick = () => swap(`#/loop/${loop.id}`); // not started yet: back to the loop's page
   // End takes two taps, so a bump on the mount can't throw away the drive.
   let endTimer = null;
   $("#end").onclick = (e) => {
     const b = e.currentTarget;
     if (b.classList.contains("confirm")) {
       if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
-      return go(`#/loop/${loop.id}`);
+      return swap(`#/loop/${loop.id}`); // replace the drive in history, so Back doesn't reopen it
     }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
     clearTimeout(endTimer);
@@ -813,10 +816,15 @@ async function renderDrive(loop, sim) {
   function startSim() {
     const cum = G.cumulative(route.coords);
     const total = cum[cum.length - 1];
-    const speed = 22; // m/s ≈ 49 mph
+    // Drive at the posted limit (45 mph where there's no data), easing between limits like a real car.
+    const MPH = 0.44704, TICK_S = 6; // each 1 s tick is 6 s of driving
+    const target = (at) => (G.limitAt(route.limits, Math.max(0, at)) ?? 45) * MPH;
     let d = -200; // start a little before the start point
+    let speed = target(0);
     const timer = setInterval(() => {
-      d += speed * 6;
+      const want = Math.min(target(d), target(d + speed * TICK_S)); // slow down before a lower limit, not after
+      speed += Math.max(-2.5 * TICK_S, Math.min(1.5 * TICK_S, want - speed)); // brake harder than you accelerate
+      d += speed * TICK_S;
       if (d > total + 50) { clearInterval(timer); return; }
       const dd = Math.max(0, Math.min(total, d));
       const p = G.pointAt(route.coords, cum, dd);
