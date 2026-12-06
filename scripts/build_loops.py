@@ -53,7 +53,7 @@ FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 TWISTY_STEPS = (20, 35, 50, 80)  # degrees of sequenced bend per mile for 2, 3, 4, 5 on the 1-5 scale
 SEQUENCE_GAP_M = 300  # a bend counts toward Curves only with another bend this close (see bend_totals)
-BUILD_VERSION = 7  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns; 7: sequenced Curves, jogs)
+BUILD_VERSION = 8  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns; 7: sequenced Curves, jogs; 8: out-and-backs in pieces)
 
 
 def is_stretch(loop):
@@ -309,18 +309,33 @@ def find_spurs(coords, via, step=25.0, near_m=20.0, min_gap_m=200.0, min_len_m=1
     if run:
         spurs.append(run)
 
-    result = []
+    # One out-and-back can come in pieces: a stretch where the way out and the way back use different
+    # lanes or a parallel street breaks the run. A piece whose way back falls inside an earlier piece's
+    # is part of it: merge them, keeping the innermost end as the tip.
+    merged = []
     for run in spurs:
+        if merged and partner[run[0]] <= partner[merged[-1][0]]:
+            merged[-1] = merged[-1] + run
+        else:
+            merged.append(run)
+
+    result = []
+    for run in merged:
         length = samples[run[-1]][1] - samples[run[0]][1] + step
         if length < min_len_m:
             continue
-        tip = samples[run[-1]][0]
+        end = samples[run[-1]][1] + step
+        tip_m = (end + partner[run[-1]]) / 2  # midway round the far end (a lollipop's tip is its loop)
+        if samples[run[0]][1] < 2500 and partner[run[0]] > samples[-1][1] - 2500:
+            tip_m = end  # the start and finish share this stretch: it ends where the loop proper begins
+        tip = point_along(coords, tip_m)
         nearest = None
         if via:
             k, v = min(enumerate(via), key=lambda kv: haversine(tip, kv[1]))
             if haversine(tip, v) < 2500:
                 nearest = k + 1
-        result.append({"lengthM": round(length), "atM": round(samples[run[0]][1]),
+        result.append({"lengthM": round(length), "atM": round(samples[run[0]][1]), "backM": round(partner[run[0]]),
+                       "endM": round(end), "tipM": round(tip_m),
                        "tip": [round(tip[0], 5), round(tip[1], 5)], "nearVia": nearest})
     return result
 
@@ -702,10 +717,8 @@ def uturns(coords, instr):
     line shows, and any detour round a block that comes back to the same road (see jogs).
     Each is {"mouthM": where it leaves the road, "tipM": its far end, "backM": where it's back}."""
     found = []
-    gap = 200.0  # find_spurs can't see the last ~gap/2 before the turnaround; add it back
-    for s in find_spurs(coords, (), near_m=35.0, min_gap_m=gap, min_len_m=50.0):  # 35 m: both sides of a divided road
-        reach = s["lengthM"] + gap / 2
-        found.append({"mouthM": s["atM"], "tipM": s["atM"] + reach, "backM": s["atM"] + 2 * reach})
+    for s in find_spurs(coords, (), near_m=35.0, min_gap_m=200.0, min_len_m=50.0):  # 35 m: both sides of a divided road
+        found.append({"mouthM": s["atM"], "tipM": s["tipM"], "backM": s["backM"], "endM": s["endM"]})
     for ins in instr:
         if ins.get("maneuver") in UTURN_MANEUVERS and not any(abs(u["tipM"] - ins["d"]) < 400 for u in found):
             found.append({"mouthM": max(0, ins["d"] - 100), "tipM": ins["d"], "backM": ins["d"] + 100})
@@ -790,8 +803,11 @@ def _uturn_moves(pts, parsed, keep=(), cut=(), scenic=None):
         g["mouthM"], g["tipM"], g["backM"] = min(g["mouthM"], u["mouthM"]), max(g["tipM"], u["tipM"]), max(g["backM"], u["backM"])
     moves, kept = {}, {}
     for k, u in sorted(by_stop.items()):
-        if k == 0:  # left the start the wrong way: start where you're back past it, facing the right way
-            back = point_along(coords, u["backM"] + UTURN_BACKOFF_M)
+        if k == 0:
+            # Left the start the wrong way: start where you're back past it, facing the right way. Or the
+            # start and finish share a stretch (the way back comes at the very end): start where it ends.
+            stem = u["backM"] > total - 2 * UTURN_NEAR_M and "endM" in u
+            back = point_along(coords, (u["endM"] if stem else u["backM"]) + UTURN_BACKOFF_M)
             if haversine(pts[0], back) <= UTURN_ENDS_MAX_M:
                 moves[0] = back
             continue
