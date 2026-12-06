@@ -39,7 +39,11 @@
    "builtAt": "2026-12-06T04:49:36+00:00",
    "buildKey": "b6bf7e007728",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Ray Roberts Lake State Park",
+    "Ray Roberts Lake"
+   ]
   },
   {
    "id": "loop-argyle",
@@ -82,7 +86,10 @@
    "builtAt": "2026-12-06T04:49:38+00:00",
    "buildKey": "f76958b208a5",
    "warnings": [],
-   "twisty": 4
+   "twisty": 4,
+   "stops": [
+    "Country Club Lake"
+   ]
   },
   {
    "id": "loop-celina-weston",
@@ -121,7 +128,8 @@
    "builtAt": "2026-12-06T04:49:40+00:00",
    "buildKey": "bed43da7ac41",
    "warnings": [],
-   "twisty": 4
+   "twisty": 4,
+   "stops": []
   },
   {
    "id": "loop-rr-north",
@@ -164,7 +172,11 @@
    "builtAt": "2026-12-06T04:49:43+00:00",
    "buildKey": "80a0b537e1f7",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Ray Roberts Lake State Park",
+    "Ray Roberts Lake"
+   ]
   },
   {
    "id": "loop-glenrose-short",
@@ -209,7 +221,10 @@
    "warnings": [
     "drives ~3.0 km out and back (via #2), kept: leads to Paluxy River"
    ],
-   "twisty": 4
+   "twisty": 4,
+   "stops": [
+    "Dinosaur Valley State Park"
+   ]
   },
   {
    "id": "loop-lavon",
@@ -252,7 +267,11 @@
    "builtAt": "2026-12-06T04:50:33+00:00",
    "buildKey": "8953368ec971",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Lago Grande",
+    "Lavon Lake"
+   ]
   },
   {
    "id": "loop-preston",
@@ -297,7 +316,13 @@
    "warnings": [
     "drives ~7.8 km out and back (via #2), kept: curvy road"
    ],
-   "twisty": 4
+   "twisty": 4,
+   "stops": [
+    "Eisenhower State Park",
+    "Lighthouse Marina",
+    "Lake Texoma",
+    "Highport Marina"
+   ]
   },
   {
    "id": "loop-arbuckles",
@@ -345,6 +370,12 @@
    "twisty": 5,
    "cutOutAndBack": [
     3
+   ],
+   "stops": [
+    "Turner Falls Park",
+    "a viewpoint",
+    "Lake of the Arbuckles",
+    "Chickasaw National Recreation Area"
    ]
   },
   {
@@ -390,7 +421,12 @@
    "warnings": [
     "drives ~2.8 km out and back (via #3), kept: curvy road"
    ],
-   "twisty": 2
+   "twisty": 2,
+   "stops": [
+    "Costello Lake",
+    "Possum Kingdom Fish Hatchery",
+    "Possum Kingdom Lake"
+   ]
   },
   {
    "id": "loop-bridgeport",
@@ -437,7 +473,12 @@
    "builtAt": "2026-12-06T04:50:45+00:00",
    "buildKey": "cb05b8eab3df",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Lyndon B. Johnson National Grassland",
+    "a marina",
+    "Lake Bridgeport"
+   ]
   },
   {
    "id": "loop-paluxy",
@@ -480,7 +521,12 @@
    "builtAt": "2026-12-06T04:50:48+00:00",
    "buildKey": "3e71b26d402a",
    "warnings": [],
-   "twisty": 3
+   "twisty": 3,
+   "stops": [
+    "Dinosaur Valley State Park",
+    "Comanche Creek Reservoir",
+    "Lake Granbury"
+   ]
   },
   {
    "id": "loop-ray-roberts",
@@ -527,7 +573,11 @@
    "builtAt": "2026-12-06T04:50:50+00:00",
    "buildKey": "eca6a0152c2e",
    "warnings": [],
-   "twisty": 2
+   "twisty": 2,
+   "stops": [
+    "Ray Roberts Lake",
+    "Ray Roberts Lake State Park"
+   ]
   },
   {
    "id": "loop-cross-timbers",
@@ -570,7 +620,8 @@
    "builtAt": "2026-12-06T04:51:24+00:00",
    "buildKey": "13f17bd55dc6",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": []
   },
   {
    "id": "loop-beavers-bend",
@@ -614,7 +665,10 @@
    "warnings": [
     "drives ~38.0 km out and back (near 34.3424,-94.81845), kept: curvy road"
    ],
-   "twisty": 3
+   "twisty": 3,
+   "stops": [
+    "Ouachita National Forest"
+   ]
   },
   {
    "id": "loop-thurber",
@@ -661,7 +715,12 @@
    "builtAt": "2026-12-06T04:52:15+00:00",
    "buildKey": "5058e979be32",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Le Wallen Lake Number 1",
+    "Thurber Lake",
+    "Costello Lake"
+   ]
   },
   {
    "id": "loop-texoma",
@@ -704,7 +763,13 @@
    "builtAt": "2026-12-06T04:52:19+00:00",
    "buildKey": "3e35679c83fc",
    "warnings": [],
-   "twisty": 1
+   "twisty": 1,
+   "stops": [
+    "Juniper Point Public Use Area",
+    "Lake Texoma",
+    "Johnson Creek Public Use Area",
+    "Eisenhower State Park"
+   ]
   },
   {
    "id": "loop-talimena",
@@ -747,7 +812,14 @@
    "builtAt": "2026-12-06T04:52:22+00:00",
    "buildKey": "6cb2c49fa07b",
    "warnings": [],
-   "twisty": 4
+   "twisty": 4,
+   "stops": [
+    "Talimena State Park",
+    "Winding Stair Mountain National Recreation Area",
+    "Upper Kiamichi River Wilderness",
+    "Queen Wilhelmina State Park",
+    "Ouachita National Forest"
+   ]
   },
   {
    "id": "loop-eisenhower",
@@ -799,6 +871,13 @@
    ],
    "keepOutAndBack": [
     2
+   ],
+   "stops": [
+    "Randell Lake",
+    "Eisenhower State Park",
+    "Eisenhower Yacht Club",
+    "Buttonbush Scenic Point",
+    "Lake Texoma"
    ]
   },
   {
@@ -846,7 +925,10 @@
    "builtAt": "2026-12-06T15:16:21+00:00",
    "buildKey": "b6a47dc92d1a",
    "approachMin": 62,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Hubert H Moss Lake"
+   ]
   },
   {
    "id": "loop-kingston",
@@ -906,6 +988,10 @@
     "drives ~2.6 km out and back (via #1), kept: you asked to keep it",
     "drives ~4.6 km out and back (via #2), kept: you asked to keep it",
     "drives ~3.9 km out and back (near 33.92912,-96.77858); move that point onto the loop"
+   ],
+   "stops": [
+    "Lake Texoma State Park",
+    "Lake Texoma"
    ]
   },
   {
@@ -960,6 +1046,11 @@
    "warnings": [
     "drives ~3.8 km out and back (via #1), kept: you asked to keep it",
     "drives ~4.0 km out and back (via #2), kept: you asked to keep it"
+   ],
+   "stops": [
+    "Ray Roberts Lake State Park",
+    "Ray Roberts Lake",
+    "Corral"
    ]
   },
   {
@@ -1006,7 +1097,8 @@
    "backMin": 27,
    "approachEndMin": 30,
    "qualifies": true,
-   "warnings": []
+   "warnings": [],
+   "stops": []
   },
   {
    "id": "stretch-preston",
@@ -1052,7 +1144,11 @@
    "backMin": 17,
    "approachEndMin": 64,
    "qualifies": true,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Lake Texoma",
+    "Lighthouse Marina"
+   ]
   },
   {
    "id": "stretch-cr343",
@@ -1096,7 +1192,8 @@
    "approachEndMin": 76,
    "qualifies": true,
    "warnings": [],
-   "buildKey": "0aaf1e55b151"
+   "buildKey": "0aaf1e55b151",
+   "stops": []
   }
  ]
 }
