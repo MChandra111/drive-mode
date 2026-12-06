@@ -120,11 +120,30 @@ class WaypointLoopTests(unittest.TestCase):
         for part in ("routeType=thrilling", "avoid=tollRoads", "avoid=motorways", "traffic=false",
                      "instructionsType=text", "windingness=high", "34.500000,-97.120000:34.490000,-97.060000:34.500000,-97.120000"):
             self.assertIn(part, url)
-        self.assertNotIn("avoid=motorways", calls[1][0])
-        self.assertIn("routeType=fastest&", calls[1][0])
+        self.assertNotIn("alreadyUsedRoads", url)
+        self.assertIn("avoid=alreadyUsedRoads", calls[1][0])  # second try: don't reuse roads
+        self.assertNotIn("avoid=motorways", calls[2][0])
+        self.assertIn("routeType=fastest&", calls[2][0])
         self.assertEqual((loop["loopMin"], loop["loopMi"], loop["approachMin"]), (25, 11, 117))
         self.assertEqual(len(rd["spurs"]), 1)
         self.assertTrue(any("out and back" in w for w in B.limit_warnings(loop, rd)))
+
+    def _pick(self, fresh_coords):
+        loop = {"id": "t", "start": list(START), "via": [[START[0] + 5000 * DLNG, START[1] - 1000 * DLAT]]}
+
+        def fetch(url, body=None):
+            return tt_route(fresh_coords) if "alreadyUsedRoads" in url else fake_response()
+        return B.build_waypoint_loop(loop, "KEY", {}, fetch, log=lambda *_: None)[0]
+
+    def test_prefers_route_without_repeats(self):
+        clean = path([(5000, 0, 40), (0, 3000, 40), (-5000, 0, 40), (0, -3000, 40)])  # ~16 km, no spur
+        coords = self._pick(clean)[0]
+        self.assertEqual(len(coords), len(clean))
+
+    def test_keeps_repeats_when_avoiding_them_is_a_long_detour(self):
+        detour = path([(15000, 0, 60), (0, 5000, 40), (-15000, 0, 60), (0, -5000, 40)])  # ~40 km, way slower
+        coords = self._pick(detour)[0]
+        self.assertEqual(len(coords), len(synthetic_points()))
 
     def test_section_warnings(self):
         coords = path([(5000, 0, 50)])
@@ -265,7 +284,7 @@ class GpxTests(unittest.TestCase):
             out["loops"][0]["via"].append([-97.0, 34.45])  # edit a loop -> only it rebuilds
             B.LOOPS_FILE.write_text(json.dumps(out))
             B.main(["--pending"], fetch=fetch)
-            self.assertEqual(n["route"], first + 1)
+            self.assertEqual(n["route"], first + 2)  # as-is + no-repeat
 
 
 if __name__ == "__main__":

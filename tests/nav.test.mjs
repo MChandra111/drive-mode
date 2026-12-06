@@ -133,3 +133,11 @@ test("isDark follows the sun in North Texas (Dallas, CST = UTC-6)", () => {
   assert.equal(at("2026-12-06T13:00:00Z"), true); // 7 am CST, before sunrise
   assert.equal(at("2026-12-06T14:30:00Z"), false); // 8:30 am CST
 });
+
+test("repeatedMeters merges overlapping out-and-back stretches", () => {
+  assert.equal(G.repeatedMeters([]), 0);
+  assert.equal(G.repeatedMeters([{ atM: 100, lengthM: 500 }]), 500);
+  assert.equal(G.repeatedMeters([{ atM: 0, lengthM: 1000 }, { atM: 400, lengthM: 200 }]), 1000); // inside
+  assert.equal(G.repeatedMeters([{ atM: 0, lengthM: 1000 }, { atM: 800, lengthM: 500 }]), 1300); // overlapping
+  assert.equal(G.repeatedMeters([{ atM: 5000, lengthM: 300 }, { atM: 0, lengthM: 200 }]), 500); // unordered
+});

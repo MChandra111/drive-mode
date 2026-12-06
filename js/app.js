@@ -182,7 +182,7 @@ function card(l) {
   return `<article class="card">
     <h2>${esc(l.name)}</h2>
     <div class="chips">
-      ${chipsHtml(l, l.routeBuilt ? "" : `<span class="chip warn">Route not built yet</span>`)}
+      ${chipsHtml(l, l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`)}
     </div>
     ${text ? `<p class="blurb">${esc(text)}</p>` : ""}
     <p class="starts">Starts in ${esc(l.startName)}</p>
@@ -257,7 +257,7 @@ function fitRoute(map, coords, pad = 40) {
 async function renderLoop(loop) {
   document.title = `${loop.name} · Drive mode`;
   const route = await getRoute(loop);
-  const spurs = route.spurs || [];
+  const notes = driverNotes(loop, route);
   const mapsName = settings.mapsApp === "apple" ? "Apple Maps" : "Google Maps";
   app.innerHTML = `
   <div class="page">
@@ -267,9 +267,8 @@ async function renderLoop(loop) {
     </div>
     <div class="mapbox" id="map"></div>
     <p class="caption">Gold dot = start${route.fallback ? " · dashed = rough shape" : ""}.</p>
-    ${route.fallback ? `<div class="notice"><b>Route not built yet.</b> This is a straight-line sketch between the waypoints, with no turn cues. Run <code>scripts/build_loops.py</code> to get the real roads and spoken turns.</div>` : ""}
-    ${loop.warnings?.length ? `<div class="notice"><b>From the last route build:</b><ul style="margin:6px 0 0;padding-left:18px">${loop.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-    ${spurs.length && !loop.warnings?.length ? `<div class="notice"><b>Heads up:</b> this loop drives ${spurs.map((s) => `~${(s.lengthM / G.M_PER_MI).toFixed(1)} mi`).join(" and ")} of road out and back${spurs.some((s) => s.nearVia) ? ` (near via point ${spurs.map((s) => s.nearVia).filter(Boolean).join(", ")})` : ""}. Moving that point onto the loop would fix it.</div>` : ""}
+    ${route.fallback ? `<div class="notice"><b>Directions aren't ready for this loop yet.</b> The dashed line shows its rough shape, and there are no spoken turns.</div>` : ""}
+    ${notes.length ? `<ul class="tips">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
     ${roadsLine(loop) ? `<p class="blurb" style="margin-top:12px">${esc(roadsLine(loop))}</p>` : ""}
     <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}</p>
     <div class="stack">
@@ -286,6 +285,9 @@ async function renderLoop(loop) {
       </div>
       <p class="small">GPX is for Kurviger or GPX Viewer. Preview drive plays the loop with simulated GPS so you can try the cues at home.</p>
     </div>
+    ${loop.warnings?.length ? `<details class="buildnotes"><summary>Route build notes</summary>
+      <p>For whoever edits the loops in <code>data/loops.json</code>. They don't affect driving.</p>
+      <ul>${loop.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></details>` : ""}
   </div>`;
 
   $("#back").onclick = back;
@@ -303,6 +305,20 @@ async function renderLoop(loop) {
   addRouteLayers(map, loop, route);
   map.once("load", () => fitRoute(map, route.coords));
   fitRoute(map, route.coords);
+}
+
+// What's worth telling a driver before they set off, in plain words and miles.
+// The build's technical warnings stay in the collapsed "Route build notes" at the bottom.
+function driverNotes(loop, route) {
+  const notes = [];
+  const mi = (m) => Math.max(1, Math.round(m / G.M_PER_MI));
+  const repeat = G.repeatedMeters(route.spurs);
+  if (repeat >= G.M_PER_MI) notes.push(`About ${mi(repeat)} mi of this ${isLoop(loop) ? "loop" : "route"} is the same road out and back.`);
+  for (const w of loop.warnings || []) {
+    const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
+    if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);
+  }
+  return notes;
 }
 
 async function saveGpx(loop, route) {

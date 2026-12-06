@@ -194,3 +194,16 @@ export function sunAltitude(date, lng, lat) {
 
 // "Dark enough for night colors": sun below ~3° (about 15 min before sunset to 15 min after sunrise).
 export const isDark = (date, lng, lat) => sunAltitude(date, lng, lat) < 3;
+
+// Metres of road a route drives out and then back, from the build's spur list.
+// Spurs can overlap (a long out-and-back with smaller ones inside it), so merge them first.
+export function repeatedMeters(spurs = []) {
+  const runs = spurs.map((s) => [s.atM ?? 0, (s.atM ?? 0) + s.lengthM]).sort((a, b) => a[0] - b[0]);
+  let total = 0, end = -Infinity;
+  for (const [a, b] of runs) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+}

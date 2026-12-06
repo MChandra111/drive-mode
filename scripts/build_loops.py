@@ -48,9 +48,10 @@ GPX_DIR = ROOT / "data" / "gpx"
 INBOX = ROOT / "gpx-inbox"
 API = "https://api.tomtom.com/routing/1/calculateRoute/{locs}/json"
 REVGEO = "https://api.tomtom.com/search/2/reverseGeocode/{lat:.6f},{lng:.6f}.json"
-BUILD_VERSION = 2  # bump to force every loop to rebuild with --pending
+BUILD_VERSION = 3  # bump to force every loop to rebuild with --pending (3: prefer routes that don't repeat roads)
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
+NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
 SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
 SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}
 FIDELITY_OK = 0.95      # share of the GPX line the built route must stay within FIDELITY_M of
@@ -416,10 +417,29 @@ def build_key(loop):
 
 
 # ---------------------------------------------------------------- building
-def build_waypoint_loop(loop, key, extra, fetch):
+def repeated_m(coords, via):
+    return sum(s["lengthM"] for s in find_spurs(coords, via))
+
+
+def build_waypoint_loop(loop, key, extra, fetch, log=print):
+    """Ask TomTom twice: as-is, and told not to reuse roads. A loop that doesn't drive the same road
+    out and back is nicer, but only if it doesn't send you on a long detour to get there."""
     pts = [loop["start"], *loop["via"], loop["start"]]
-    r = route(pts, key, route_type="thrilling", avoid=["tollRoads", "motorways"], extra=extra, fetch=fetch)
-    return parse_route(r), None
+    avoid = ["tollRoads", "motorways"]
+    plain = parse_route(route(pts, key, route_type="thrilling", avoid=avoid, extra=extra, fetch=fetch))
+    time.sleep(0.3)
+    try:
+        fresh = parse_route(route(pts, key, route_type="thrilling", avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
+    except RuntimeError as e:
+        log(f"      no-repeat route not available ({str(e)[:80]})")
+        return plain, None
+    rp, rf = repeated_m(plain[0], loop["via"]), repeated_m(fresh[0], loop["via"])
+    if rf < rp and fresh[3] <= plain[3] * NO_REPEAT_MAX_SLOWER:
+        log(f"      fewer repeated roads ({rp / 1000:.1f} -> {rf / 1000:.1f} km, {plain[3] // 60} -> {fresh[3] // 60} min)")
+        return fresh, None
+    if rf < rp:
+        log(f"      kept the route with repeats: avoiding them takes {fresh[3] // 60} min instead of {plain[3] // 60}")
+    return plain, None
 
 
 def build_gpx_loop(loop, key, fetch, log=print):
@@ -466,7 +486,7 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     if is_gpx:
         (coords, instr, length_m, time_s, sections), score = build_gpx_loop(loop, key, fetch, log)
     else:
-        (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch)
+        (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch, log)
     is_loop = loop.get("isLoop", True)
     instr = finish_instructions(instr, is_loop)
     spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional

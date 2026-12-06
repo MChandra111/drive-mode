@@ -167,3 +167,12 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 }
 
 .hidden { display: none !important; }
+
+/* Driver notes: calm, not a warning. Build notes: tucked away for whoever edits loops. */
+.tips { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.tips li { position: relative; padding-left: 26px; color: var(--muted); font-size: .93rem; line-height: 1.4; }
+.tips li::before { content: "i"; position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--muted); font: italic 700 11px/15px Georgia, serif; text-align: center; }
+.buildnotes { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 4px; color: var(--muted); font-size: .85rem; }
+.buildnotes summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+.buildnotes p { margin: 0 0 6px; }
+.buildnotes ul { margin: 0; padding-left: 18px; line-height: 1.4; }
