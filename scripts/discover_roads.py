@@ -60,7 +60,7 @@ UNPAVED = {"unpaved", "gravel", "fine_gravel", "dirt", "earth", "ground", "grass
            "compacted", "pebblestone", "rock", "wood", "dirt/sand", "clay", "shells", "unhewn_cobblestone"}
 NO_ACCESS = {"private", "no", "customers", "delivery", "agricultural", "forestry", "military"}
 MIN_SECTION_MI = 0.5      # shorter sections aren't listed
-FRONTAGE = re.compile(r"\b(frontage|service road|interstate)\b", re.I)  # freeway service roads
+FRONTAGE = re.compile(r"\b(frontage|service road|access road|interstate)\b", re.I)  # freeway service roads
 SAMPLE_M = 50.0           # wooded / elevation samples along each section
 TERRAIN_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 TERRAIN_ZOOM = 12         # ~32 m pixels at 33 N
@@ -72,7 +72,12 @@ W_TWIST, W_RUN = 0.6, 0.4          # curve part: how twisty, how long the curvy 
 TWIST_FULL_DEG_MI = 80             # 5 on the Curves scale
 RUN_FULL_MI = 2.0                  # a 2-mile unbroken curvy run is as good as it gets
 TRUST_MI = 2.0                     # bend per mile over a shorter section is trusted only in proportion
-HILLS_FULL_FT_MI = 120             # climb + descent per mile that counts as properly hilly
+HILLS_FULL_FT_MI = 200             # climb + descent per mile that counts as properly hilly (flat NTX ~40)
+MAZE_FREE_PER_MI = 2.0             # side streets per mile a country road can have without penalty
+MAZE_HALF_PER_MI = 4.0             # every this many more per mile halves the score
+TOWN_CELL_DEG = 0.01               # ~1 km grid for counting road junctions nearby (a town signal)
+TOWN_FREE = 20                     # junctions in the 3x3 km around a road: country roads 0-6, Legacy Dr 30-70
+TOWN_HALF = 20                     # every this many more halves the score
 W_WOODED = 0.6                     # bonus multiplier at 100% wooded
 W_HILLS = {"loops": 0.6, "stretches": 1.2}  # hills count double for stretches (fun both ways)
 
@@ -132,6 +137,16 @@ def roads_query(t):
     w, s, e, n = t
     return (f'[out:json][timeout:180];way[highway~"^({"|".join(ROAD_CLASSES)})$"]({s},{w},{n},{e});'
             f'out body geom;')
+
+
+def side_streets_query(t):
+    """Nodes where a residential street meets one of our roads: a subdivision collector has
+    many, a country road has a few."""
+    w, s, e, n = t
+    b = f"({s},{w},{n},{e})"
+    return (f'[out:json][timeout:180];way[highway~"^({"|".join(ROAD_CLASSES)})$"]{b}->.r;'
+            f'way[highway~"^(residential|living_street)$"]{b}->.s;node(w.r)->.rn;node(w.s)->.sn;'
+            f'node.rn.sn;out ids;')
 
 
 def woods_query(t):
@@ -229,7 +244,8 @@ def split_sections(ways):
             lbl = road_label(w.get("tags", {}))
             if lbl not in names:
                 names.append(lbl)
-        return {"coords": [coord[n] for n in path], "nodes": path, "names": names,
+        named = any(w.get("tags", {}).get("name") or w.get("tags", {}).get("ref") for w in ws)
+        return {"coords": [coord[n] for n in path], "nodes": path, "names": names, "named": named,
                 "classes": sorted({w["tags"]["highway"] for w in ws}), "ways": [w["id"] for w in ws]}
 
     for n in sorted(adj):
@@ -242,6 +258,29 @@ def split_sections(ways):
             if (min(n, m), max(n, m)) not in used:
                 out.append(walk(n, m))
     return out
+
+
+def junction_grid(secs, cell=TOWN_CELL_DEG):
+    """Count section ends (road junctions) per grid cell."""
+    grid, seen = {}, set()
+    for s in secs:
+        for n, c in ((s["nodes"][0], s["coords"][0]), (s["nodes"][-1], s["coords"][-1])):
+            if n not in seen:
+                seen.add(n)
+                k = (math.floor(c[0] / cell), math.floor(c[1] / cell))
+                grid[k] = grid.get(k, 0) + 1
+    return grid
+
+
+def town_density(coords, grid, cell=TOWN_CELL_DEG, step=200.0):
+    """Average number of road junctions in the 3x3 cells around points along the road: high in
+    towns and cities (a grid of arterials), low out in the country."""
+    pts = [p for p, _, _ in resample(coords, step)]
+    tot = 0
+    for p in pts:
+        gx, gy = math.floor(p[0] / cell), math.floor(p[1] / cell)
+        tot += sum(grid.get((gx + i, gy + j), 0) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    return tot / len(pts) if pts else 0.0
 
 
 # ---------------------------------------------------------------- woods
@@ -471,9 +510,10 @@ def curves_rating(deg_per_mile):
     return 1 + sum(deg_per_mile >= t for t in TWISTY_STEPS)
 
 
-def score_section(sec, woods=None, terrain=None):
+def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None):
     """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi, wooded (0-1),
-    hillsFtPerMi, reliefFt."""
+    hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
+    townJunctions (road junctions nearby: a town signal)."""
     c = sec["coords"]
     m = line_length(c)
     deg, miles = bend_totals(c)
@@ -484,6 +524,10 @@ def score_section(sec, woods=None, terrain=None):
     sec["curvyMi"] = round(sum(z - a for a, z, _ in runs) / 1609.344, 2)
     sec["longestRunMi"] = round(max((z - a for a, z, _ in runs), default=0) / 1609.344, 2)
     sec["wooded"] = round(wooded_share(c, woods), 2) if woods else None
+    sec["sideStreetsPerMi"] = None
+    sec["townJunctions"] = round(town_density(c, town_grid), 1) if town_grid is not None else None
+    if side_nodes is not None and m > 0:
+        sec["sideStreetsPerMi"] = round(sum(n in side_nodes for n in sec.get("nodes", [])) / (m / 1609.344), 1)
     sec["hillsFtPerMi"] = sec["reliefFt"] = None
     if terrain and m > 0:
         els = [terrain.elevation(*p) for p, _, _ in resample(c, SAMPLE_M)]
@@ -497,13 +541,17 @@ def rank_score(sec, mode="loops"):
     """How good a section looks before any ratings: the curve part, boosted for woods and hills.
     Multiplicative, so a straight road through trees still ranks low, but at similar curviness the
     wooded, hilly one wins. A short section's bend per mile counts less: half a mile of bends
-    between two junctions isn't a drive."""
+    between two junctions isn't a drive. Lots of residential side streets (a subdivision collector
+    like Argyle's Copper Canyon streets) divide the score: 1x up to MAZE_FREE_PER_MI, then halved
+    for every MAZE_HALF_PER_MI more. Town roads (many junctions nearby) are divided the same way."""
     twist = min(sec["degPerMi"] / TWIST_FULL_DEG_MI, 1.5) * min(sec["miles"] / TRUST_MI, 1.0)
     run = min(sec["longestRunMi"] / RUN_FULL_MI, 1.0)
     curve = W_TWIST * twist + W_RUN * run
     wooded = sec.get("wooded") or 0.0
     hills = min((sec.get("hillsFtPerMi") or 0.0) / HILLS_FULL_FT_MI, 1.0)
-    return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills), 3)
+    maze = max(0.0, (sec.get("sideStreetsPerMi") or 0.0) - MAZE_FREE_PER_MI) / MAZE_HALF_PER_MI
+    town = max(0.0, (sec.get("townJunctions") or 0.0) - TOWN_FREE) / TOWN_HALF
+    return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills) / 2 ** (maze + town), 3)
 
 
 # ---------------------------------------------------------------- output
@@ -520,14 +568,15 @@ def to_geojson(secs):
 
 def text_table(secs, n=40):
     lines = [f"{'#':>3}  {'score':>5}  {'mi':>5}  {'deg/mi':>6}  {'curvy mi':>8}  {'run mi':>6}  "
-             f"{'wooded':>6}  {'hills ft/mi':>11}  road",
-             "-" * 100]
+             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  road",
+             "-" * 112]
     for i, s in enumerate(secs[:n], 1):
         wd = "-" if s["wooded"] is None else f"{s['wooded'] * 100:.0f}%"
+        ss = "-" if s.get("sideStreetsPerMi") is None else f"{s['sideStreetsPerMi']:.0f}"
         hl = "-" if s["hillsFtPerMi"] is None else f"{s['hillsFtPerMi']:.0f}"
         lat, lng = s["coords"][len(s["coords"]) // 2][1], s["coords"][len(s["coords"]) // 2][0]
         lines.append(f"{i:>3}  {s['score']:>5.2f}  {s['miles']:>5.1f}  {s['degPerMi']:>6.0f}  {s['curvyMi']:>8.1f}  "
-                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {' / '.join(s['names'][:2])}  "
+                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {' / '.join(s['names'][:2])}  "
                      f"[{lat:.4f}, {lng:.4f}]")
     return "\n".join(lines)
 
@@ -545,10 +594,11 @@ MAP_HTML = """<!doctype html>
  li:hover,li.on{background:#1d2a3a} .n{color:#8ab4f8;font-weight:600} .m{color:#aaa;font-size:12px}
  .chip{display:inline-block;padding:0 5px;border-radius:4px;margin-right:4px;font-size:11px;background:#333}
  .w{background:#1f4d2b} .h{background:#4d3b1f}
+ .maplibregl-popup-content{color:#111;font-size:13px}
  @media (max-width:700px){#wrap{flex-direction:column}#side{width:auto;height:45%}}
 </style></head><body><div id="wrap"><div id="map"></div><div id="side">
 <h1>Best road sections: __TITLE__</h1>
-<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share in OSM woods; hills = climb + descent per mile.</p>
+<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share in OSM woods; hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision).</p>
 <ol id="list"></ol></div></div>
 <script>
 const data = __DATA__;
@@ -558,7 +608,8 @@ const map = new maplibregl.Map({container: 'map', style: 'https://tiles.openfree
 const fmt = p => `<b>#${p.rank} ${p.name}</b><br>${p.miles} mi · ${p.degPerMi} deg/mi · Curves ${p.curves}/5<br>`
   + `curvy ${p.curvyMi} mi, longest run ${p.longestRunMi} mi<br>`
   + `wooded ${p.wooded == null ? '–' : Math.round(p.wooded * 100) + '%'} · hills ${p.hillsFtPerMi == null ? '–' : Math.round(p.hillsFtPerMi) + ' ft/mi'}`
-  + ` (relief ${p.reliefFt == null ? '–' : p.reliefFt + ' ft'})<br>score ${p.score}`;
+  + ` (relief ${p.reliefFt == null ? '–' : p.reliefFt + ' ft'})<br>`
+  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · score ${p.score}`;
 map.on('load', () => {
   map.addSource('s', {type: 'geojson', data});
   map.addLayer({id: 'casing', type: 'line', source: 's', paint: {'line-color': '#000', 'line-width': 7, 'line-opacity': 0.5}});
@@ -616,6 +667,7 @@ def main(argv=None):
                     help="'stretches' weights hills double (a hill is fun both ways)")
     ap.add_argument("--name", default="discovery", help="output file name (in discovery/)")
     ap.add_argument("--top", type=int, default=40, help="how many sections to print")
+    ap.add_argument("--map-top", type=int, default=400, help="how many sections to draw on the map (the GeoJSON has all)")
     ap.add_argument("--min-mi", type=float, default=MIN_SECTION_MI)
     ap.add_argument("--no-terrain", action="store_true", help="skip elevation (no hills score)")
     ap.add_argument("--no-woods", action="store_true", help="skip the woods query")
@@ -624,16 +676,19 @@ def main(argv=None):
 
     ts = tiles(a.bbox)
     print(f"{len(ts)} tiles of {TILE_DEG} deg")
-    ways, wood_els = {}, []
+    ways, wood_els, side_nodes = {}, [], set()
     for t in ts:
         for el in cached_tile("roads", t, roads_query(t), a.refresh)["elements"]:
             if el["type"] == "way":
                 ways[el["id"]] = el
+        side_nodes |= {el["id"] for el in cached_tile("sidestreets", t, side_streets_query(t), a.refresh)["elements"]}
         if not a.no_woods:
             wood_els += cached_tile("woods", t, woods_query(t), a.refresh)["elements"]
-    secs = [s for s in split_sections(list(ways.values())) if in_bbox(s, a.bbox)]
-    secs = [s for s in secs if line_length(s["coords"]) >= a.min_mi * 1609.344]
-    print(f"{len(ways)} road ways -> {len(secs)} sections of {a.min_mi}+ mi")
+    secs = split_sections(list(ways.values()))
+    town_grid = junction_grid(secs)
+    secs = [s for s in secs if in_bbox(s, a.bbox)]
+    secs = [s for s in secs if s["named"] and line_length(s["coords"]) >= a.min_mi * 1609.344]
+    print(f"{len(ways)} road ways -> {len(secs)} named sections of {a.min_mi}+ mi")
 
     woods = WoodsIndex(woods_polygons(wood_els)) if wood_els else None
     if woods:
@@ -649,10 +704,10 @@ def main(argv=None):
             terrain = None
     for k, s in enumerate(secs):
         try:
-            score_section(s, woods, terrain)
+            score_section(s, woods, terrain, side_nodes, town_grid)
         except (RuntimeError, ValueError, OSError) as e:  # a terrain tile we couldn't get
             print(f"  section {k}: no terrain ({e})")
-            score_section(s, woods, None)
+            score_section(s, woods, None, side_nodes, town_grid)
         s["score"] = rank_score(s, a.mode)
     secs.sort(key=lambda s: -s["score"])
 
@@ -660,7 +715,7 @@ def main(argv=None):
     geo = to_geojson(secs)
     title = f"{a.name} ({a.mode})"
     (OUT / f"{a.name}.geojson").write_text(json.dumps(geo), encoding="utf-8", newline="\n")
-    (OUT / f"{a.name}.html").write_text(map_html(geo, a.bbox, title), encoding="utf-8", newline="\n")
+    (OUT / f"{a.name}.html").write_text(map_html(dict(geo, features=geo["features"][:a.map_top]), a.bbox, title), encoding="utf-8", newline="\n")
     table = text_table(secs, a.top)
     (OUT / f"{a.name}.txt").write_text(table + "\n", encoding="utf-8", newline="\n")
     print(table)
