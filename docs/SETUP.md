@@ -75,7 +75,7 @@ Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a 
 3. Before you lose signal: open the loop, tap **Save map for offline**, and look at the map once so labels and fonts get cached too.
 4. In the car: mount the phone, plug it in, open the loop, then **Start driving the loop** → **Start**. The screen stays awake while the app is open. Locking the phone or switching apps pauses tracking until you come back.
 
-Try it at home first with **Preview drive** (simulated GPS at 6× speed). It plays the spoken cues.
+Try it at home first with **Preview drive** (simulated GPS at 15× speed). It plays the spoken cues.
 
 ## How following works
 
