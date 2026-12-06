@@ -2,6 +2,8 @@
 import * as G from "./geo.js";
 import { LoopNavigator } from "./nav.js";
 import * as RT from "./ratings.js";
+import * as OFF from "./offline.js";
+import { fmtSize } from "./tiles.js";
 
 // ---------------------------------------------------------------- config
 const STYLES = {
@@ -10,8 +12,6 @@ const STYLES = {
 };
 const BLANK_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#efe9dd" } }] };
 const COLORS = { maroon: "#7a1f2b", red: "#c8102e", gold: "#d4a017", done: "#9a948a" };
-const TILE_CACHE = "dm-tiles";
-const MAX_OFFLINE_TILES = 2900; // OpenFreeMap allows 3,000 tiles per user-started download
 
 const app = document.getElementById("app");
 const $ = (sel, root = app) => root.querySelector(sel);
@@ -134,6 +134,7 @@ const isLoop = (l) => l.isLoop !== false;
 const kind = (l) => (isStretch(l) ? "Stretch" : isLoop(l) ? "Loop" : "One way");
 const what = (l) => (isStretch(l) ? "stretch" : isLoop(l) ? "loop" : "route");
 const twistyChip = (l) => (l.twisty ? `<span class="chip twisty" aria-label="Twistiness ${l.twisty} of 5" title="How twisty: ${l.twisty} of 5">Curves <i>${"●".repeat(l.twisty)}<s>${"●".repeat(5 - l.twisty)}</s></i></span>` : "");
+const savedChip = (l) => { const st = OFF.status(l.id); return st ? `<span class="chip saved">${st.complete ? "Saved offline" : "Partly saved offline"}</span>` : ""; };
 const drivenChip = (l) => (driveLog.driven(l.id) ? `<span class="chip done">✓ Driven ${fmtDay(driveLog.lastDone(l.id).at)}</span>` : "");
 function chipsHtml(l, extra = "") {
   if (isStretch(l)) {
@@ -231,6 +232,7 @@ function renderList() {
       <div class="opt"><span>Directions to the start in</span><span class="seg" id="mapsApp">
         <button data-v="apple" aria-pressed="${settings.mapsApp === "apple"}">Apple</button><button data-v="google" aria-pressed="${settings.mapsApp === "google"}">Google</button></span></div>
       ${ratingsOptHtml()}
+      <div class="opt" id="savedOpt"></div>
     </section>
   </div>`;
 
@@ -305,6 +307,7 @@ function renderList() {
     if (b.dataset.act === "maps") openExactRoute(loop, b);
   });
   wireRatingsExport();
+  wireSavedMaps(draw);
   for (const id of ["theme", "mapsApp"]) {
     $(`#${id}`).addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -320,7 +323,7 @@ function card(l, extra = "") {
   return `<article class="card">
     <h2>${esc(l.name)}</h2>
     <div class="chips">
-      ${chipsHtml(l, extra + (l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`))}
+      ${chipsHtml(l, extra + savedChip(l) + (l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`))}
     </div>
     ${text ? `<p class="blurb">${esc(text)}</p>` : ""}
     ${stopsLine(l) ? `<p class="stops">${esc(stopsLine(l))}</p>` : ""}
@@ -398,13 +401,13 @@ async function renderLoop(loop) {
   const route = await getRoute(loop);
   const notes = driverNotes(loop, route);
   const mapsName = settings.mapsApp === "apple" ? "Apple Maps" : "Google Maps";
+  const chipRow = () => chipsHtml(loop, (route.instructions?.length ? `<span class="chip">${route.instructions.length} spoken turns</span>` : "") + savedChip(loop));
+  OFF.touch(loop.id);
   app.innerHTML = `
   <div class="page">
     <div class="bar"><button class="back" aria-label="Back" id="back">‹</button><h1 class="small">${esc(loop.name)}</h1></div>
     ${resumeHtml()}
-    <div class="chips" style="margin-top:8px">
-      ${chipsHtml(loop, route.instructions?.length ? `<span class="chip">${route.instructions.length} spoken turns</span>` : "")}
-    </div>
+    <div class="chips" id="chips" style="margin-top:8px">${chipRow()}</div>
     ${isStretch(loop) ? (() => {
       const base = loops.find((l) => l.id === loop.id);
       return `<div class="seg dir" id="dir" aria-label="Direction">
@@ -423,9 +426,7 @@ async function renderLoop(loop) {
       <button class="btn" id="toStart">Directions to ${esc(loop.startName)} (${mapsName})</button>
       <button class="btn" id="exact">Open exact route in Google Maps</button>
       <p class="small">Opens best in the Google Maps app: mobile browsers only take 3 of the 9 pins, and Google can still drift a little between pins.</p>
-      <button class="btn" id="offline">Save map for offline</button>
-      <div class="progress hidden" id="offProg"><div></div></div>
-      <p class="small" id="offMsg">Saves the map tiles along this ${what(loop)} on this device for areas with no signal.</p>
+      <div class="stack" id="offline" style="margin-top:0"></div>
       <div class="pair">
         <button class="btn" id="gpx">Save GPX file</button>
         <button class="btn" id="sim">Preview drive</button>
@@ -450,7 +451,7 @@ async function renderLoop(loop) {
   $("#toStart").onclick = () => { location.href = G.directionsToUrl(loop.start, loop.startName, settings.mapsApp === "apple"); };
   $("#exact").onclick = (e) => openExactRoute(loop, e.currentTarget);
   $("#gpx").onclick = () => saveGpx(loop, route);
-  $("#offline").onclick = (e) => saveOffline(route, e.currentTarget);
+  wireOffline(loop, route, () => { $("#chips").innerHTML = chipRow(); });
   wireResume();
   const drawHistory = () => {
     const done = driveLog.of(loop.id).filter((e) => e.done);
@@ -541,82 +542,54 @@ async function saveGpx(loop, route) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-// ---------------------------------------------------------------- offline tiles
-function tileXY(lng, lat, z) {
-  const n = 2 ** z;
-  const x = Math.floor(((lng + 180) / 360) * n);
-  const r = (lat * Math.PI) / 180;
-  const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
-  return [Math.min(n - 1, Math.max(0, x)), Math.min(n - 1, Math.max(0, y))];
-}
-
-function corridorTiles(coords, maxZoom) {
-  const cum = G.cumulative(coords);
-  const total = cum[cum.length - 1];
-  const pts = [];
-  for (let d = 0; d <= total; d += 150) pts.push(G.pointAt(coords, cum, d));
-  const plan = [];
-  for (let z = 6; z <= maxZoom; z++) {
-    const ring = z >= 12 ? 1 : 0;
-    const set = new Set();
-    for (const [lng, lat] of pts) {
-      const [x, y] = tileXY(lng, lat, z);
-      for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) set.add(`${z}/${x + dx}/${y + dy}`);
+// ---------------------------------------------------------------- save for offline (js/offline.js)
+function wireOffline(loop, route, onChange) {
+  const box = $("#offline");
+  if (!OFF.supported()) { box.innerHTML = `<p class="small">This browser can't keep maps offline.</p>`; return; }
+  const w = what(loop);
+  const abs = (f) => new URL(f, location.href).href;
+  const routeFiles = loop.routeBuilt ? (isStretch(loop) ? [loop.id, `${loop.id}-rev`] : [loop.id]).map((f) => abs(`data/routes/${f}.json`)) : [];
+  const files = [abs("data/loops.json"), ...routeFiles];
+  const styles = [...new Set([...STYLES.day, ...STYLES.night])];
+  let ctrl = null;
+  cleanup.push(() => ctrl?.abort()); // leaving the page stops it; what's saved stays
+  const draw = (note = "") => {
+    const st = OFF.status(loop.id);
+    box.innerHTML = !st
+      ? `<button class="btn" id="offSave">Save for offline · ${fmtSize(OFF.estimate(route.coords).bytes)}</button>
+        <p class="small">${note || `Keeps the map along this ${w} and its turn cues on this phone, for places with no signal.`}</p>`
+      : !st.complete
+      ? `<div class="pair"><button class="btn" id="offSave">Finish saving · ${fmtSize(OFF.bytesLeft(loop.id, route.coords))}</button><button class="btn" id="offRemove">Remove</button></div>
+        <p class="small">${note || `Partly saved (${st.count} of ${st.want} map pieces). Finish it while you have signal.`}</p>`
+      : `<div class="history" style="margin-top:0"><span>✓ Saved for offline · ${fmtSize(st.bytes, false)}</span><button class="linkbtn" id="offRemove">Remove</button></div>
+        <p class="small">${note || `Works with no signal. Goes away ${OFF.KEEP_DAYS} days after you last open this ${w}.`}</p>`;
+    $("#offSave", box)?.addEventListener("click", start);
+    $("#offRemove", box)?.addEventListener("click", async () => { await OFF.remove(loop.id); draw(); onChange(); });
+  };
+  async function start() {
+    ctrl = new AbortController();
+    box.innerHTML = `<div class="progress"><div></div></div><p class="small" id="offMsg">Starting…</p><button class="btn" id="offCancel">Cancel</button>`;
+    $("#offCancel", box).onclick = () => ctrl.abort();
+    const bar = $(".progress > div", box), msg = $("#offMsg", box);
+    let note = "";
+    try {
+      const r = await OFF.save(loop.id, route.coords, files, styles, {
+        signal: ctrl.signal,
+        onProgress: ({ done, total, bytes }) => {
+          bar.style.width = `${(100 * done) / Math.max(1, total)}%`;
+          msg.textContent = `Saving the map… ${done} of ${total} pieces · ${fmtSize(bytes, false)}. Keep this page open.`;
+        },
+      });
+      if (r.failed) note = `${r.failed} map pieces didn't download. Tap Finish saving with better signal.`;
+    } catch (e) {
+      note = e.name === "AbortError" ? "Stopped. What's saved so far stays; Finish saving gets the rest." : `Couldn't save: ${e.message}. It needs signal to download.`;
     }
-    plan.push([...set]);
+    ctrl = null;
+    if (!box.isConnected) return;
+    draw(note);
+    onChange();
   }
-  // Drop the outer ring at the highest zoom first if we're over the per-download limit.
-  let all = plan.flat();
-  if (all.length > MAX_OFFLINE_TILES) {
-    const top = new Set(pts.map(([lng, lat]) => tileXY(lng, lat, maxZoom).join("/")).map((k) => `${maxZoom}/${k}`));
-    plan[plan.length - 1] = [...top];
-    all = plan.flat().slice(0, MAX_OFFLINE_TILES);
-  }
-  return all;
-}
-
-async function saveOffline(route, btn) {
-  const msg = $("#offMsg"), bar = $("#offProg");
-  if (!("caches" in window)) { msg.textContent = "This browser can't store maps offline."; return; }
-  btn.disabled = true; bar.classList.remove("hidden");
-  try {
-    const cache = await caches.open(TILE_CACHE);
-    const urls = [];
-    for (const styleUrl of [...new Set([...STYLES.day, ...STYLES.night])]) {
-      const res = await fetch(styleUrl); if (!res.ok) continue;
-      await cache.put(styleUrl, res.clone());
-      const style = await res.json();
-      for (const src of Object.values(style.sources || {})) {
-        if (src.type !== "vector" || !src.url) continue;
-        const tj = await (await fetch(src.url)).json();
-        await cache.put(src.url, new Response(JSON.stringify(tj), { headers: { "Content-Type": "application/json" } }));
-        const tmpl = tj.tiles[0];
-        for (const t of corridorTiles(route.coords, Math.min(14, tj.maxzoom ?? 14))) {
-          const [z, x, y] = t.split("/");
-          urls.push(tmpl.replace("{z}", z).replace("{x}", x).replace("{y}", y));
-        }
-      }
-    }
-    const todo = [...new Set(urls)].slice(0, MAX_OFFLINE_TILES);
-    let done = 0, failed = 0;
-    const worker = async () => {
-      while (todo.length) {
-        const u = todo.pop();
-        try {
-          if (!(await cache.match(u))) { const r = await fetch(u); if (r.ok) await cache.put(u, r); else failed++; }
-        } catch { failed++; }
-        done++;
-        bar.firstElementChild.style.width = `${(100 * done) / (done + todo.length)}%`;
-        msg.textContent = `Saving map… ${done} tiles`;
-      }
-    };
-    await Promise.all([worker(), worker(), worker(), worker()]); // OpenFreeMap: max 4 parallel
-    msg.textContent = failed ? `Saved ${done - failed} tiles (${failed} failed). Try again with better signal.` : `Saved ${done} map tiles. Labels appear offline once you've viewed the map here online.`;
-  } catch (e) {
-    msg.textContent = `Couldn't save the map: ${e.message}. You need a connection to download it.`;
-  } finally {
-    btn.disabled = false;
-  }
+  draw();
 }
 
 // ---------------------------------------------------------------- rate the roads (after a drive)
@@ -711,6 +684,24 @@ async function renderRate(loop) {
   fitRoute(map, route.coords);
 }
 
+// "Saved maps" row: how much "Save for offline" keeps on this phone, and Remove all.
+function wireSavedMaps(onChange) {
+  const row = $("#savedOpt");
+  const draw = () => {
+    const s = OFF.supported() ? OFF.summary() : { drives: 0 };
+    row.innerHTML = `<span>Saved maps<span class="hint">${s.drives
+      ? `${s.drives} drive${s.drives > 1 ? "s" : ""}, ${fmtSize(s.bytes, false)}. Each goes ${OFF.KEEP_DAYS} days after you last open it.`
+      : "None. Save for offline is on each drive's page."}</span></span>${s.drives ? `<button class="linkbtn" id="savedClear">Remove all</button>` : ""}`;
+    let t = null;
+    $("#savedClear", row)?.addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to remove"; t = setTimeout(draw, 3000); return; }
+      clearTimeout(t); await OFF.removeAll(); draw(); onChange();
+    });
+  };
+  draw();
+}
+
 // "Your road ratings" row: how many are on this phone, and Share / Copy / Clear.
 function ratingsOptHtml(always = false) {
   const n = ratingStore.all().length;
@@ -780,6 +771,7 @@ async function renderDrive(loop, sim) {
   speakOver = !!sim;
   document.title = `Driving · ${loop.name}`;
   const route = await getRoute(loop);
+  if (!sim) OFF.touch(loop.id);
   const nav = new LoopNavigator(route);
   const resumable = sim ? null : savedDrive.for(loop.id, !!loop.rev);
   const sunNow = daylightNote(loop.start, resumable ? (resumable.left / nav.total) * (nav.timeS / 60) : nav.timeS / 60, resumable ? "Continuing now" : "Starting now");
@@ -1054,6 +1046,7 @@ async function renderDrive(loop, sim) {
     return;
   }
   if (!window.maplibregl) await new Promise((r) => window.addEventListener("load", r, { once: true }));
+  if (OFF.supported()) await OFF.expire().catch(() => {}); // saved drives not opened in 30 days
   route();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
