@@ -25,7 +25,25 @@ const settings = (() => {
     set(t, k, v) { t[k] = v; try { localStorage.setItem("dm-settings", JSON.stringify(t)); } catch {} return true; },
   });
 })();
-const isNight = () => settings.theme === "night" || (settings.theme === "auto" && ((h) => h >= 18 || h < 7)(new Date().getHours()));
+// Auto = dark from about sunset to sunrise. One point near Dallas is close enough for every loop (minutes).
+const SUN_AT = [-96.8, 32.9];
+const isNight = () => settings.theme === "night" || (settings.theme === "auto" && G.isDark(new Date(), ...SUN_AT));
+
+// ---------------------------------------------------------------- theme (whole app, maps included)
+const THEME_COLOR = { day: "#7a1f2b", night: "#110d0c" };
+const liveMaps = new Set();
+let nightNow = null;
+function applyTheme() {
+  const night = isNight();
+  if (night === nightNow) return;
+  nightNow = night;
+  document.documentElement.dataset.theme = night ? "night" : "day";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[night ? "night" : "day"]);
+  for (const map of liveMaps) map.setStyle(STYLES[night ? "night" : "day"][0], { diff: false });
+}
+applyTheme();
+setInterval(applyTheme, 60 * 1000); // Auto flips at dusk, even mid-drive
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && applyTheme());
 
 // ---------------------------------------------------------------- data
 let loops = [];
@@ -80,16 +98,22 @@ const roadsLine = (l) => l.blurb || (l.roads && l.roads.length ? `Roads: ${l.roa
 let cleanup = [];
 function teardown() { cleanup.forEach((fn) => { try { fn(); } catch {} }); cleanup = []; }
 
-function route() {
+// Each view opens at the top, except the list, which comes back to where you left it.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+let currentView = null, listScrollY = 0;
+async function route() {
+  if (currentView === "list") listScrollY = scrollY;
   teardown();
+  applyTheme();
   const h = location.hash.replace(/^#\/?/, "");
   const [view, id, opt] = h.split("/");
   const loop = loops.find((l) => l.id === id);
-  if (view === "loop" && loop) return renderLoop(loop);
-  if (view === "drive" && loop) return renderDrive(loop, opt === "sim");
-  return renderList();
-}
-window.addEventListener("hashchange", route);
+  currentView = (view === "loop" || view === "drive") && loop ? view : "list";
+  if (currentView === "loop") await renderLoop(loop);
+  else if (currentView === "drive") await renderDrive(loop, opt === "sim");
+  else renderList();
+  scrollTo(0, currentView === "list" ? listScrollY : 0);
+}window.addEventListener("hashchange", route);
 const go = (hash) => { location.hash = hash; };
 const back = () => (history.length > 1 ? history.back() : go("#/"));
 
@@ -114,7 +138,7 @@ function renderList() {
     <p class="count" id="count"></p>
     <div class="cards" id="cards"></div>
     <section class="settings" aria-label="Settings">
-      <div class="opt"><span>Map at night</span><span class="seg" id="theme">
+      <div class="opt"><span>Night mode<span class="hint">Auto goes dark at sunset</span></span><span class="seg" id="theme">
         ${["auto", "day", "night"].map((t) => `<button data-v="${t}" aria-pressed="${settings.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></div>
       <div class="opt"><span>Directions to the start in</span><span class="seg" id="mapsApp">
         <button data-v="apple" aria-pressed="${settings.mapsApp === "apple"}">Apple</button><button data-v="google" aria-pressed="${settings.mapsApp === "google"}">Google</button></span></div>
@@ -147,6 +171,7 @@ function renderList() {
     $(`#${id}`).addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       settings[id] = b.dataset.v;
+      if (id === "theme") applyTheme();
       $(`#${id}`).querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     });
   }
@@ -177,7 +202,8 @@ async function openExactRoute(loop, btn) {
 
 // ---------------------------------------------------------------- map helpers
 function makeMap(container, opts = {}) {
-  const night = isNight();
+  applyTheme();
+  const night = nightNow;
   const candidates = [...STYLES[night ? "night" : "day"]];
   const map = new maplibregl.Map({
     container, style: candidates.shift(), attributionControl: { compact: true },
@@ -195,28 +221,32 @@ function makeMap(container, opts = {}) {
   map.on("error", (e) => { if (!styled && /style|Failed to fetch|NetworkError|404/i.test(String(e?.error?.message || e?.error || ""))) fallback(); });
   const t = setTimeout(() => { if (!styled) { candidates.length = 0; fallback(); } }, 9000);
   map.once("load", () => clearTimeout(t));
+  liveMaps.add(map);
+  map.on("remove", () => liveMaps.delete(map));
   return map;
 }
 
 // Add the route layers whenever a style (re)loads.
 function addRouteLayers(map, loop, route) {
+  map._dmLines ??= {};
   const install = () => {
     if (map.getSource("route")) return;
+    const casing = nightNow ? "#1c1716" : "#ffffff"; // a white halo glares on the dark map
     map.addSource("route", { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: route.coords } } });
-    map.addSource("done", { type: "geojson", data: emptyLine() });
-    map.addSource("rejoin", { type: "geojson", data: emptyLine() });
+    map.addSource("done", { type: "geojson", data: lineOf(map._dmLines.done) });
+    map.addSource("rejoin", { type: "geojson", data: lineOf(map._dmLines.rejoin) });
     map.addSource("start", { type: "geojson", data: { type: "Feature", geometry: { type: "Point", coordinates: loop.start } } });
-    map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 12] } });
+    map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": casing, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 12] } });
     map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": COLORS.red, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 8], ...(route.fallback ? { "line-dasharray": [2, 1.5] } : {}) } });
     map.addLayer({ id: "done-line", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": COLORS.done, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 8] } });
     map.addLayer({ id: "rejoin-line", type: "line", source: "rejoin", paint: { "line-color": COLORS.red, "line-width": 3, "line-dasharray": [1, 1.2] } });
-    map.addLayer({ id: "start-dot", type: "circle", source: "start", paint: { "circle-radius": 8, "circle-color": COLORS.gold, "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+    map.addLayer({ id: "start-dot", type: "circle", source: "start", paint: { "circle-radius": 8, "circle-color": COLORS.gold, "circle-stroke-color": casing, "circle-stroke-width": 3 } });
   };
   map.on("style.load", install);
   if (map.isStyleLoaded()) install();
 }
-const emptyLine = () => ({ type: "Feature", geometry: { type: "LineString", coordinates: [] } });
-const setLine = (map, id, coords) => map.getSource(id)?.setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
+const lineOf = (coords = []) => ({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
+const setLine = (map, id, coords) => { (map._dmLines ??= {})[id] = coords; map.getSource(id)?.setData(lineOf(coords)); };
 
 function fitRoute(map, coords, pad = 40) {
   const [w, s, e, n] = G.bbox(coords);
@@ -372,9 +402,9 @@ async function saveOffline(route, btn) {
 }
 
 // ---------------------------------------------------------------- driving view
-const ARROW = (deg) => `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><g transform="rotate(${deg} 28 28)"><path d="M28 6 L44 24 H34 V48 H22 V24 H12 Z" fill="#fff"/></g></svg>`;
-const FLAG = `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><path d="M16 50 V8 M16 10 H42 L36 18 L42 26 H16" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/></svg>`;
-const LOOPICON = `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><path d="M28 10 a18 18 0 1 1 -16 10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M6 14 L14 22 L20 12 Z" fill="#fff"/></svg>`;
+const ARROW = (deg) => `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><g transform="rotate(${deg} 28 28)"><path d="M28 6 L44 24 H34 V48 H22 V24 H12 Z" fill="currentColor"/></g></svg>`;
+const FLAG = `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><path d="M16 50 V8 M16 10 H42 L36 18 L42 26 H16" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="round"/></svg>`;
+const LOOPICON = `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><path d="M28 10 a18 18 0 1 1 -16 10" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M6 14 L14 22 L20 12 Z" fill="currentColor"/></svg>`;
 function maneuverIcon(m = "") {
   if (m.startsWith("ARRIVE")) return FLAG;
   const map = { TURN_LEFT: -90, TURN_RIGHT: 90, BEAR_LEFT: -45, BEAR_RIGHT: 45, KEEP_LEFT: -25, KEEP_RIGHT: 25, SHARP_LEFT: -135, SHARP_RIGHT: 135, MAKE_UTURN: 180, STRAIGHT: 0 };
@@ -394,9 +424,8 @@ async function renderDrive(loop, sim) {
   document.title = `Driving · ${loop.name}`;
   const route = await getRoute(loop);
   const nav = new LoopNavigator(route);
-  const night = isNight();
   app.innerHTML = `
-  <div class="drive ${night ? "night" : ""}">
+  <div class="drive">
     <div class="mapfull" id="map"></div>
     <div class="banner quiet" id="banner">${LOOPICON}<div><div class="dist" id="bDist">${esc(loop.startName)}</div><div class="msg" id="bMsg">Waiting for GPS…</div></div></div>
     <div class="hud">
@@ -437,7 +466,22 @@ async function renderDrive(loop, sim) {
   }
 
   $("#cancel").onclick = back;
-  $("#end").onclick = () => go(`#/loop/${loop.id}`);
+  // End takes two taps, so a bump on the mount can't throw away the drive.
+  let endTimer = null;
+  $("#end").onclick = (e) => {
+    const b = e.currentTarget;
+    if (b.classList.contains("confirm")) return go(`#/loop/${loop.id}`);
+    b.classList.add("confirm"); b.textContent = "Tap again to end";
+    clearTimeout(endTimer);
+    endTimer = setTimeout(() => { b.classList.remove("confirm"); b.textContent = "End"; }, 3000);
+  };
+  cleanup.push(() => clearTimeout(endTimer));
+
+  // Tell the CSS how tall the HUD is so map attribution sits above it, not under the buttons.
+  const hud = $(".hud"), driveEl = $(".drive");
+  const ro = new ResizeObserver(() => driveEl.style.setProperty("--hud-h", `${hud.offsetHeight + (innerHeight - hud.getBoundingClientRect().bottom)}px`));
+  ro.observe(hud);
+  cleanup.push(() => ro.disconnect());
   $("#voice").onclick = (e) => { settings.voice = !settings.voice; e.currentTarget.textContent = settings.voice ? "Voice on" : "Voice off"; if (!settings.voice) speechSynthesis?.cancel(); };
   $("#recenter").onclick = (e) => { follow = true; e.currentTarget.classList.add("hidden"); if (lastFix) camera(lastFix.pos, lastHeading, lastFix.speed); };
 
