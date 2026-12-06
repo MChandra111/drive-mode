@@ -764,12 +764,16 @@
      33.7963
     ],
     [
-     -96.6095,
-     33.8134
+     -96.6186,
+     33.826
     ],
     [
      -96.7209,
-     33.808
+     33.8095
+    ],
+    [
+     -96.7433,
+     33.8113
     ]
    ],
    "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake.",
@@ -790,7 +794,10 @@
    "builtAt": "2026-12-06T15:16:10+00:00",
    "buildKey": "678480e3f468",
    "approachMin": 55,
-   "warnings": []
+   "warnings": [],
+   "keepOutAndBack": [
+    2
+   ]
   },
   {
    "id": "loop-red-river",
@@ -850,8 +857,12 @@
    ],
    "via": [
     [
-     -96.6155,
-     33.9548
+     -96.6377,
+     33.9879
+    ],
+    [
+     -96.6072,
+     33.952
     ],
     [
      -96.7654,
@@ -863,7 +874,7 @@
     ]
    ],
    "keepOutAndBack": [
-    1
+    2
    ],
    "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore.",
    "twisty": 1,
@@ -898,12 +909,12 @@
    ],
    "via": [
     [
-     -97.0172,
-     33.3793
+     -97.024,
+     33.3794
     ],
     [
-     -97.0507,
-     33.4231
+     -97.0557,
+     33.427
     ],
     [
      -97.0711,
@@ -915,7 +926,8 @@
     ]
    ],
    "keepOutAndBack": [
-    1
+    1,
+    2
    ],
    "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts.",
    "twisty": 3,
