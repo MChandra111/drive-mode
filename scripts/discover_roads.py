@@ -12,7 +12,8 @@ What it does:
      build_loops.py), curvy miles and the longest unbroken curvy run, the share through woods
      (trees alongside, from ESA WorldCover 10 m land cover; OSM landuse=forest / natural=wood if
      that can't be reached) and how hilly it is (climb and descent per mile from
-     free terrain tiles, AWS Terrain Tiles / SRTM).
+     free terrain tiles, AWS Terrain Tiles / SRTM), plus two town signals: road junctions nearby
+     and the built-up share of the land within 3 km (WorldCover again).
   4. Ranks them, favouring wooded and hilly roads at similar curviness (the owner's standing
      preference, docs/taste-model.md), and writes a ranked list, GeoJSON and a map to view.
 
@@ -74,6 +75,12 @@ WORLDCOVER_URL = ("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/202
 WORLDCOVER_TREES = 10     # WorldCover class "tree cover"
 TREE_RADIUS_M = 30        # look this far around each sample (the road itself is ~1 pixel)
 TREE_SIDE_SHARE = 0.3     # a sample is wooded when this much of the land around it is trees
+WORLDCOVER_BUILT = 50     # WorldCover class "built-up" (buildings, paved areas)
+WORLDCOVER_WATER = 80     # permanent water: left out of the built-up share, so a lake doesn't hide a town
+BUILT_RADIUS_M = 3000     # built-up share of the land within this distance of the road (a town signal)
+BUILT_CELL_DEG = 0.0025   # built-up is counted on a ~250 m grid, cached, so wide windows stay cheap
+BUILT_CELL_SAMPLES = 5    # 5x5 pixels read per cell (every ~50 m)
+BUILT_STEP_M = 1000       # one built-up window per this much road
 
 # Ranking weights (hand-tuned starting point; Phase 3 adjusts these from ratings).
 W_TWIST, W_RUN = 0.6, 0.4          # curve part: how twisty, how long the curvy run is
@@ -86,6 +93,8 @@ MAZE_HALF_PER_MI = 4.0             # every this many more per mile halves the sc
 TOWN_CELL_DEG = 0.01               # ~1 km grid for counting road junctions nearby (a town signal)
 TOWN_FREE = 20                     # junctions in the 3x3 km around a road: country roads 0-6, Legacy Dr 30-70
 TOWN_HALF = 20                     # every this many more halves the score
+BUILT_FREE = 0.08                  # built-up share of the land within 3 km: country 0-6%, Park Road 20 3%
+BUILT_HALF = 0.08                  # every this much more halves the score (Ridgmar Blvd 45% -> /40)
 W_WOODED = 0.6                     # bonus multiplier at 100% wooded
 W_HILLS = {"loops": 0.6, "stretches": 1.2}  # hills count double for stretches (fun both ways)
 
@@ -470,6 +479,7 @@ class TreeCover:
     def __init__(self, fetch=fetch_bytes, log=print, cache=CACHE, url=WORLDCOVER_URL):
         self.fetch, self.log, self.url = fetch, log, url
         self.dir, self.files, self.tiles = Path(cache) / "worldcover", {}, OrderedDict()
+        self.cells = {}           # (ix, iy) BUILT_CELL_DEG cell -> (built-up pixels, land pixels)
 
     def _read(self, name, off, length):
         return self.fetch(self.url.format(name=name), byte_range=(off, off + length - 1))
@@ -554,6 +564,51 @@ class TreeCover:
                     land += 1
                     trees += v == WORLDCOVER_TREES
         return trees / land if land else None
+
+    def built_cell(self, ix, iy):
+        """(built-up pixels, land pixels) read in one BUILT_CELL_DEG cell, water and no-data left out."""
+        key = (ix, iy)
+        if key not in self.cells:
+            n, built, land = BUILT_CELL_SAMPLES, 0, 0
+            for a in range(n):
+                for b in range(n):
+                    lng = (ix + (a + 0.5) / n) * BUILT_CELL_DEG
+                    lat = (iy + (b + 0.5) / n) * BUILT_CELL_DEG
+                    name, info, c, r = self._locate(lng, lat)
+                    v = self.pixel(name, info, c, r)
+                    if v and v != WORLDCOVER_WATER:
+                        land += 1
+                        built += v == WORLDCOVER_BUILT
+            self.cells[key] = (built, land)
+        return self.cells[key]
+
+    def built_share(self, lng, lat, radius_m=BUILT_RADIUS_M):
+        """Share of the land (not water) within `radius_m` of a point (a square) that is built-up,
+        or None where the map has no data. Wide on purpose: a leafy lakeside street in town reads
+        as trees right beside the road, but the town shows a few km out."""
+        ry = radius_m / 110574 / BUILT_CELL_DEG
+        rx = radius_m / (111320 * math.cos(math.radians(lat))) / BUILT_CELL_DEG
+        cx, cy = lng / BUILT_CELL_DEG, lat / BUILT_CELL_DEG
+        built = land = 0
+        for iy in range(math.floor(cy - ry), math.floor(cy + ry) + 1):
+            for ix in range(math.floor(cx - rx), math.floor(cx + rx) + 1):
+                b, n = self.built_cell(ix, iy)
+                built, land = built + b, land + n
+        return built / land if land else None
+
+    def prefetch_around(self, points, radius_m=BUILT_RADIUS_M):
+        """Fetch the tiles the built-up windows around `points` reach (a window is smaller than a
+        tile, so its corners and edge midpoints find them all)."""
+        offsets = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        self.prefetch([(lng + dx * radius_m / (111320 * math.cos(math.radians(lat))), lat + dy * radius_m / 110574)
+                       for lng, lat in points for dx, dy in offsets])
+
+
+def built_up_share(coords, cover, step=BUILT_STEP_M):
+    """Mean built-up share of the land around the road (BUILT_RADIUS_M windows every `step` m)."""
+    vals = [cover.built_share(*p) for p, _, _ in resample(coords, step)]
+    vals = [v for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else 0.0
 
 
 def tree_cover_share(coords, cover, step=SAMPLE_M, min_share=TREE_SIDE_SHARE):
@@ -704,7 +759,8 @@ def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None
     """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi,
     wooded (0-1: share with trees alongside from `trees`, a TreeCover, else share in OSM `woods`),
     hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
-    townJunctions (road junctions nearby: a town signal)."""
+    townJunctions (road junctions nearby: a town signal), builtUp (0-1: built-up share of the land
+    within BUILT_RADIUS_M, from `trees`: the other town signal)."""
     c = sec["coords"]
     m = line_length(c)
     deg, miles = bend_totals(c)
@@ -716,8 +772,10 @@ def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None
     sec["longestRunMi"] = round(max((z - a for a, z, _ in runs), default=0) / 1609.344, 2)
     if trees:
         sec["wooded"] = round(tree_cover_share(c, trees), 2)
+        sec["builtUp"] = round(built_up_share(c, trees), 3)
     else:
         sec["wooded"] = round(wooded_share(c, woods), 2) if woods else None
+        sec["builtUp"] = None
     sec["sideStreetsPerMi"] = None
     sec["townJunctions"] = round(town_density(c, town_grid), 1) if town_grid is not None else None
     if side_nodes is not None and m > 0:
@@ -737,7 +795,9 @@ def rank_score(sec, mode="loops"):
     wooded, hilly one wins. A short section's bend per mile counts less: half a mile of bends
     between two junctions isn't a drive. Lots of residential side streets (a subdivision collector
     like Argyle's Copper Canyon streets) divide the score: 1x up to MAZE_FREE_PER_MI, then halved
-    for every MAZE_HALF_PER_MI more. Town roads (many junctions nearby) are divided the same way."""
+    for every MAZE_HALF_PER_MI more. Town roads are divided the same way, on two signals: many road
+    junctions nearby, and built-up land within a few km (which catches leafy lakeside streets in
+    town that have few junctions because the lake fills half the map)."""
     twist = min(sec["degPerMi"] / TWIST_FULL_DEG_MI, 1.5) * min(sec["miles"] / TRUST_MI, 1.0)
     run = min(sec["longestRunMi"] / RUN_FULL_MI, 1.0)
     curve = W_TWIST * twist + W_RUN * run
@@ -745,6 +805,7 @@ def rank_score(sec, mode="loops"):
     hills = min((sec.get("hillsFtPerMi") or 0.0) / HILLS_FULL_FT_MI, 1.0)
     maze = max(0.0, (sec.get("sideStreetsPerMi") or 0.0) - MAZE_FREE_PER_MI) / MAZE_HALF_PER_MI
     town = max(0.0, (sec.get("townJunctions") or 0.0) - TOWN_FREE) / TOWN_HALF
+    town += max(0.0, (sec.get("builtUp") or 0.0) - BUILT_FREE) / BUILT_HALF
     return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills) / 2 ** (maze + town), 3)
 
 
@@ -762,15 +823,16 @@ def to_geojson(secs):
 
 def text_table(secs, n=40):
     lines = [f"{'#':>3}  {'score':>5}  {'mi':>5}  {'deg/mi':>6}  {'curvy mi':>8}  {'run mi':>6}  "
-             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  road",
-             "-" * 112]
+             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  {'built':>5}  road",
+             "-" * 119]
     for i, s in enumerate(secs[:n], 1):
         wd = "-" if s["wooded"] is None else f"{s['wooded'] * 100:.0f}%"
         ss = "-" if s.get("sideStreetsPerMi") is None else f"{s['sideStreetsPerMi']:.0f}"
         hl = "-" if s["hillsFtPerMi"] is None else f"{s['hillsFtPerMi']:.0f}"
+        bu = "-" if s.get("builtUp") is None else f"{s['builtUp'] * 100:.0f}%"
         lat, lng = s["coords"][len(s["coords"]) // 2][1], s["coords"][len(s["coords"]) // 2][0]
         lines.append(f"{i:>3}  {s['score']:>5.2f}  {s['miles']:>5.1f}  {s['degPerMi']:>6.0f}  {s['curvyMi']:>8.1f}  "
-                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {' / '.join(s['names'][:2])}  "
+                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {bu:>5}  {' / '.join(s['names'][:2])}  "
                      f"[{lat:.4f}, {lng:.4f}]")
     return "\n".join(lines)
 
@@ -792,7 +854,7 @@ MAP_HTML = """<!doctype html>
  @media (max-width:700px){#wrap{flex-direction:column}#side{width:auto;height:45%}}
 </style></head><body><div id="wrap"><div id="map"></div><div id="side">
 <h1>Best road sections: __TITLE__</h1>
-<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share of the road with trees alongside (ESA WorldCover 10 m); hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision).</p>
+<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share of the road with trees alongside (ESA WorldCover 10 m); hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision); built = built-up share of the land within 3 km (high = town).</p>
 <ol id="list"></ol></div></div>
 <script>
 const data = __DATA__;
@@ -803,7 +865,7 @@ const fmt = p => `<b>#${p.rank} ${p.name}</b><br>${p.miles} mi · ${p.degPerMi} 
   + `curvy ${p.curvyMi} mi, longest run ${p.longestRunMi} mi<br>`
   + `wooded ${p.wooded == null ? '–' : Math.round(p.wooded * 100) + '%'} · hills ${p.hillsFtPerMi == null ? '–' : Math.round(p.hillsFtPerMi) + ' ft/mi'}`
   + ` (relief ${p.reliefFt == null ? '–' : p.reliefFt + ' ft'})<br>`
-  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · score ${p.score}`;
+  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · built ${p.builtUp == null ? '–' : Math.round(p.builtUp * 100) + '%'} · score ${p.score}`;
 map.on('load', () => {
   map.addSource('s', {type: 'geojson', data});
   map.addLayer({id: 'casing', type: 'line', source: 's', paint: {'line-color': '#000', 'line-width': 7, 'line-opacity': 0.5}});
@@ -888,6 +950,7 @@ def main(argv=None):
         trees = TreeCover()
         try:
             trees.prefetch([p for s in secs for p, _, _ in resample(s["coords"], SAMPLE_M)])
+            trees.prefetch_around([p for s in secs for p, _, _ in resample(s["coords"], BUILT_STEP_M)])
         except (RuntimeError, ValueError, OSError) as e:
             print(f"  no tree cover ({e}); wooded from OSM woods instead")
             trees = None
