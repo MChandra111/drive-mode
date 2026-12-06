@@ -188,6 +188,10 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 /* ---------- sort + filters ---------- */
 .sortrow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-weight: 600; }
 .sortrow .seg button { min-width: 0; padding: 0 12px; }
+/* Loops / Stretches tabs, and a stretch's direction switch: full width, one thumb each */
+.seg.tabs, .seg.dir { display: flex; width: 100%; margin: 10px 0 2px; }
+.seg.tabs button, .seg.dir button { flex: 1 1 0; min-height: 48px; font-size: 1rem; }
+.seg.dir button { font-size: .92rem; line-height: 1.2; padding: 4px 8px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); border-top: 1px solid var(--line); cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 

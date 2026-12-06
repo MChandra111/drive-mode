@@ -18,6 +18,7 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 
 **Finding a drive**
 - **18 loops** from about 40 minutes to 2¼ hours, sortable by trip time, **curviness** (a 1–5 rating computed from road geometry) or **distance from you**
+- **Stretches**: single roads worth driving end to end, either way (pick the direction). The bar is high: at least 15 minutes, Curves 4 or 5, within an hour of home
 - **Trip notes written for drivers**: gas stations along the route and the longest stretch without one, toll or highway segments, and a sunset warning if you'd finish after dark
 - **Drive history**: finished loops are marked, and you can hide the ones you've done
 
