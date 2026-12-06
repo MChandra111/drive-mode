@@ -20,7 +20,7 @@ Usage:
   python3 scripts/build_loops.py --home "-96.7970,32.7767"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
-Standard library only. A loop costs 3-9 requests (+1 with --home, +1 to name a GPX start town)
+Standard library only. A loop costs 3-6 requests (+1 with --home, +1 to name a GPX start town)
 of TomTom's 2,500 free requests per day.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ ALONG = "https://api.tomtom.com/search/2/searchAlongRoute/{query}.json"
 FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 TWISTY_STEPS = (45, 60, 85, 115)  # degrees of bend per mile for 2, 3, 4, 5 on the 1-5 scale
-BUILD_VERSION = 5  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5: no U-turns)
+BUILD_VERSION = 6  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns)
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
@@ -60,8 +60,8 @@ UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN"}
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
 UTURN_NEAR_M = 2500   # a turnaround this close to a stop is that stop's doing
 UTURN_BACKOFF_M = 60  # move the stop this far before the junction where the dead end starts
-UTURN_MOVE_MAX_M = 1500  # further than this and moving the stop changes the loop; drop it instead
-UTURN_MIN_KEEP = 0.6  # ...but only if the loop keeps at least 60% of its drive time
+UTURN_MOVE_MAX_M = 1500  # a stop this close to the junction is just badly placed: always move it back
+UTURN_KEEP_CURVES = 3    # a longer out-and-back is kept if its road rates this or more on the 1-5 Curves scale
 UTURN_ENDS_MAX_M = 600  # the start/finish may move only this far: drivers are sent to the loop's start pin
 SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
 SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}
@@ -556,7 +556,7 @@ def uturns(coords, instr):
     Each is {"mouthM": where the dead end starts, "tipM": where you turn, "backM": where you're back at the mouth}."""
     found = []
     gap = 200.0  # find_spurs can't see the last ~gap/2 before the turnaround; add it back
-    for s in find_spurs(coords, (), min_gap_m=gap, min_len_m=50.0):
+    for s in find_spurs(coords, (), near_m=35.0, min_gap_m=gap, min_len_m=50.0):  # 35 m: both sides of a divided road
         reach = s["lengthM"] + gap / 2
         found.append({"mouthM": s["atM"], "tipM": s["atM"] + reach, "backM": s["atM"] + 2 * reach})
     for ins in instr:
@@ -584,69 +584,79 @@ def _uturn_score(parsed, via):
     return (len(uturns(parsed[0], parsed[1])), repeated_m(parsed[0], via))
 
 
+def segment(coords, a, z):
+    """The part of the line from a to z metres along it."""
+    out, run = [], 0.0
+    for p, q in zip(coords, coords[1:]):
+        if a <= run <= z:
+            out.append(p)
+        run += haversine(p, q)
+    return out
+
+
 def _uturn_moves(pts, parsed):
-    """Proposed changes to the stops: {index: new point, or None to drop it}, split into short fixes
-    (a stop just up a dead end: move it back to the junction) and long ones (a stop at the end of a
-    long out-and-back road: dropping it is the only way to not turn around)."""
+    """Which stops to move: {index: new point}, and which out-and-backs are kept because the road is curvy.
+    Several turnarounds at one stop (a pin on a side street off a divided road, say) count as one, from
+    the junction where the route first left its way."""
     coords, instr, total = parsed[0], parsed[1], parsed[2]
-    short, long_ = {}, {}
+    by_stop = {}
     for u in uturns(coords, instr):
         k = _blame(u, coords, pts, total)
-        if k is None or k in short or k in long_:
+        if k is None:
             continue
+        g = by_stop.setdefault(k, dict(u))
+        g["mouthM"], g["tipM"], g["backM"] = min(g["mouthM"], u["mouthM"]), max(g["tipM"], u["tipM"]), max(g["backM"], u["backM"])
+    moves, kept = {}, []
+    for k, u in sorted(by_stop.items()):
         if k == 0:  # left the start the wrong way: start where you're back past it, facing the right way
             back = point_along(coords, u["backM"] + UTURN_BACKOFF_M)
             if haversine(pts[0], back) <= UTURN_ENDS_MAX_M:
-                short[0] = back
+                moves[0] = back
             continue
         mouth = point_along(coords, u["mouthM"] - UTURN_BACKOFF_M)
         far = haversine(pts[k], mouth)
         if k == len(pts) - 1:  # finish: stop at the junction instead of driving past and turning back
             if far <= UTURN_ENDS_MAX_M:
-                short[k] = mouth
-        elif far < UTURN_BACKOFF_M * 2:
-            long_[k] = None  # already moved here and it still turns around: drop it
+                moves[k] = mouth
         elif far <= UTURN_MOVE_MAX_M:
-            short[k] = mouth
+            moves[k] = mouth
+        elif twisty_score(segment(coords, u["mouthM"], u["tipM"])) >= UTURN_KEEP_CURVES:
+            kept.append(k)  # a good road: worth driving both ways
         else:
-            long_[k] = None
-    return short, long_
+            moves[k] = mouth  # a straight road out and back isn't worth it: turn at the junction instead
+    return moves, kept
 
 
 def avoid_uturns(pts, parsed, ask, log=print):
-    """The no U-turn rule. A stop on a dead end (or on the far side of the road) makes the route drive in,
-    turn around and come back. Move that stop back to the junction before the dead end and route again.
-    A stop at the end of a long out-and-back is dropped, if the loop is still worth driving without it.
-    A change is kept only when it has fewer U-turns."""
+    """The no U-turn rule. A stop on a side street or dead end makes the route drive in, turn around and
+    come back. Move that stop back to the junction where the route left its way, and route again.
+    Longer out-and-backs stay when the road is curvy (you can always drive further down it) and are cut
+    back to the junction when it's a straight stretch. A change is kept only when it has fewer U-turns."""
     pts = [list(p) for p in pts]
     best, best_score = parsed, _uturn_score(parsed, pts[1:-1])
-    floor = max(LOOP_MIN * 60, parsed[3] * UTURN_MIN_KEEP)
+    tried = set()
     for _ in range(NO_UTURN_ROUNDS):
-        short, long_ = _uturn_moves(pts, best)
-        if len(pts) - 2 - len(long_) < 1:  # always keep at least one via point
-            long_ = {}
-        tries = [{**short, **long_}, short] if long_ and short else [{**short, **long_}]
-        improved = False
-        for moves in tries:
-            if not moves:
-                continue
-            trial = [moves.get(k, p) if k in moves else p for k, p in enumerate(pts)]
-            trial = [p for p in trial if p is not None]
-            try:
-                cand = parse_route(ask(trial))
-            except RuntimeError as e:
-                log(f"      U-turn fix not available ({str(e)[:80]})")
-                return best
-            score = _uturn_score(cand, trial[1:-1])
-            if score[0] < best_score[0] and cand[3] >= floor:
-                dropped = sum(1 for v in moves.values() if v is None)
-                log(f"      U-turns {best_score[0]} -> {score[0]} ({best[3] // 60} -> {cand[3] // 60} min"
-                    + (f", dropped {dropped} via point(s))" if dropped else ")"))
-                best, best_score, pts, improved = cand, score, trial, True
-                break
-        if not improved or not best_score[0]:
+        moves, kept = _uturn_moves(pts, best)
+        moves = {k: v for k, v in moves.items() if (k, tuple(v)) not in tried}
+        if not moves:
             break
-    if best_score[0]:
+        tried |= {(k, tuple(v)) for k, v in moves.items()}
+        trial = [moves.get(k, p) for k, p in enumerate(pts)]
+        try:
+            cand = parse_route(ask(trial))
+        except RuntimeError as e:
+            log(f"      U-turn fix not available ({str(e)[:80]})")
+            break
+        score = _uturn_score(cand, trial[1:-1])
+        if score[0] < best_score[0] and cand[3] >= LOOP_MIN * 60:
+            log(f"      U-turns {best_score[0]} -> {score[0]} ({best[3] // 60} -> {cand[3] // 60} min, moved {len(moves)} stop(s))")
+            best, best_score, pts = cand, score, trial
+        else:
+            break
+    _, kept = _uturn_moves(pts, best)
+    if kept:
+        log(f"      kept {len(kept)} curvy out-and-back(s)")
+    if best_score[0] > len(kept):
         log(f"      still turns around {best_score[0]} time(s)")
     return best
 
@@ -727,6 +737,8 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     is_loop = loop.get("isLoop", True)
     instr = finish_instructions(instr, is_loop)
     spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional
+    for sp in spurs:
+        sp["curves"] = twisty_score(segment(coords, sp["atM"], sp["atM"] + sp["lengthM"]))
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
                  "coords": coords, "instructions": instr, "spurs": spurs}
@@ -769,7 +781,10 @@ def limit_warnings(loop, route_doc):
         w.append(f"approach {loop['approachMin']} min is over ~3 h")
     for s in route_doc["spurs"]:
         where = f"via #{s['nearVia']}" if s["nearVia"] else f"near {s['tip'][1]},{s['tip'][0]}"
-        w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop")
+        if s.get("curves", 0) >= UTURN_KEEP_CURVES:
+            w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}) on a curvy road (kept on purpose)")
+        else:
+            w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop")
     return w
 
 
