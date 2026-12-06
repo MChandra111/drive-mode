@@ -1251,7 +1251,13 @@
    "buildKey": "96487369595b",
    "approachMin": 96,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Costello Lake",
+    "Thurber Lake",
+    "Possum Kingdom Fish Hatchery",
+    "Possum Kingdom Lake"
+   ]
   },
   {
    "id": "loop-melissa",
@@ -1345,7 +1351,28 @@
     ]
    ],
    "blurb": "Collin County farm roads east of Melissa: CR 419 and FM 2862 toward Westminster, the bends of FM 545 (East Melissa Rd), CR 413, FM 1827 through New Hope, then FM 2933 back north.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "loopMin": 71,
+   "loopMi": 40,
+   "roads": [
+    "TX-121",
+    "County Road 419",
+    "FM-455",
+    "FM-2862",
+    "County Road 511",
+    "County Road 424",
+    "County Road 509",
+    "E FM 455"
+   ],
+   "stops": [
+    "Meat Producers Reservoir"
+   ],
+   "builtAt": "2026-12-06T22:29:40+00:00",
+   "buildKey": "ed1ef8df2ff6",
+   "approachMin": 25,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-lake-weatherford",
@@ -1395,7 +1422,29 @@
     ]
    ],
    "blurb": "A short lake loop: East Lake Dr and West Lake Dr around Lake Weatherford, then White Settlement Rd east, back down FM 3325.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 2,
+   "loopMin": 36,
+   "loopMi": 22,
+   "roads": [
+    "Ranch House Rd",
+    "E Lake Dr",
+    "FM-730",
+    "Ragle Rd",
+    "Arrow Point Dr",
+    "White Settlement Rd",
+    "FM-3325",
+    "E Interstate 20 Service Rd N"
+   ],
+   "stops": [
+    "Reservoir Number Twentythree",
+    "Lake Weatherford"
+   ],
+   "builtAt": "2026-12-06T22:30:16+00:00",
+   "buildKey": "a91898ac358a",
+   "approachMin": 62,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-upper-denton",
@@ -1449,7 +1498,28 @@
     ]
    ],
    "blurb": "North of Weatherford: Upper Denton Rd and Old Springtown Rd through the Parker County hills, east to Church Rd, back on Wright Ln and Tucker Dr, home on FM 730.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "loopMin": 61,
+   "loopMi": 37,
+   "roads": [
+    "Upper Denton Rd",
+    "Old Springtown Rd",
+    "Mill Rd",
+    "Veal Station Rd",
+    "Ruth Ln",
+    "FM-730",
+    "Church Rd",
+    "Clayton Rd"
+   ],
+   "stops": [
+    "Lake Weatherford"
+   ],
+   "builtAt": "2026-12-06T22:31:21+00:00",
+   "buildKey": "73e43abef3ad",
+   "approachMin": 75,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-agnes",
@@ -1503,7 +1573,26 @@
     ]
    ],
    "blurb": "Quiet county roads on the Parker–Wise line: Old Agnes Rd and CR 3672 north through Agnes, Salt Creek Rd and Saltcreek Rd, back south through the woods.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "loopMin": 34,
+   "loopMi": 22,
+   "roads": [
+    "Old Agnes Rd",
+    "Agnes N",
+    "Paschall Agnes Rd",
+    "County Road 3673",
+    "County Road 3657",
+    "Salt Creek Rd",
+    "Big Salty Dr",
+    "TX-199"
+   ],
+   "stops": [],
+   "builtAt": "2026-12-06T22:32:33+00:00",
+   "buildKey": "91bb23c2a632",
+   "approachMin": 80,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-garner-millsap",
@@ -1549,7 +1638,26 @@
     ]
    ],
    "blurb": "West of Weatherford: Old Garner Rd out to Garner, county roads down to Millsap, then the curves of Old Millsap Rd back to town.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 2,
+   "loopMin": 38,
+   "loopMi": 27,
+   "roads": [
+    "Garner Adell Rd",
+    "Old Garner Rd",
+    "Cabaniss Ln",
+    "FM-113",
+    "US-180 E",
+    "Newberry Rd",
+    "Old Millsap Rd",
+    "Ric Williamson Memorial Hwy"
+   ],
+   "stops": [],
+   "builtAt": "2026-12-06T22:33:19+00:00",
+   "buildKey": "f8fd0edb6c2f",
+   "approachMin": 78,
+   "approachKey": 2,
+   "warnings": []
   }
  ]
 }
