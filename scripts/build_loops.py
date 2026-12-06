@@ -53,7 +53,7 @@ FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 TWISTY_STEPS = (20, 35, 50, 80)  # degrees of sequenced bend per mile for 2, 3, 4, 5 on the 1-5 scale
 SEQUENCE_GAP_M = 300  # a bend counts toward Curves only with another bend this close (see bend_totals)
-BUILD_VERSION = 8  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns; 7: sequenced Curves, jogs; 8: out-and-backs in pieces)
+BUILD_VERSION = 9  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns; 7: sequenced Curves, jogs; 8: out-and-backs in pieces; 9: only adjacent pieces join)
 
 
 def is_stretch(loop):
@@ -83,6 +83,7 @@ UTURN_KEEP_CURVES = 3    # a longer out-and-back is kept if its road rates this 
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter")
 SCENERY_RADIUS_M = 500
+SPUR_PIECE_GAP_M = 1500  # out-and-back pieces this close, out and back, are one out-and-back (see find_spurs)
 JOG_GAP_M = 150         # a jog: the route leaves a road and rejoins it within this distance of where it left...
 JOG_DETOUR_M = (120, 4000)  # ...after this much driving, still heading the same way (120 m: a pull-in round a side street or lot)
 UTURN_ENDS_MAX_M = 600  # the start/finish may move only this far: drivers are sent to the loop's start pin
@@ -312,12 +313,18 @@ def find_spurs(coords, via, step=25.0, near_m=20.0, min_gap_m=200.0, min_len_m=1
     # One out-and-back can come in pieces: a stretch where the way out and the way back use different
     # lanes or a parallel street breaks the run. A piece whose way back falls inside an earlier piece's
     # is part of it: merge them, keeping the innermost end as the tip.
+    # Only pieces that sit right next to each other both ways (a short parallel stretch out, the same
+    # short stretch back) are one out-and-back. A loop that reuses two separate bits of road is not.
     merged = []
     for run in spurs:
-        if merged and partner[run[0]] <= partner[merged[-1][0]]:
-            merged[-1] = merged[-1] + run
-        else:
-            merged.append(run)
+        if merged:
+            prev = merged[-1]
+            gap_out = samples[run[0]][1] - samples[prev[-1]][1]
+            gap_back = partner[prev[-1]] - partner[run[0]]
+            if partner[run[0]] <= partner[prev[0]] and 0 <= gap_back <= SPUR_PIECE_GAP_M and gap_out <= SPUR_PIECE_GAP_M:
+                merged[-1] = prev + run
+                continue
+        merged.append(run)
 
     result = []
     for run in merged:
