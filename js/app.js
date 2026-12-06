@@ -409,8 +409,12 @@ async function renderLoop(loop) {
 function driverNotes(loop, route) {
   const notes = [];
   const mi = (m) => Math.max(1, Math.round(m / G.M_PER_MI));
-  const repeat = G.repeatedMeters(route.spurs);
-  if (repeat >= G.M_PER_MI) notes.push(`About ${mi(repeat)} mi of this ${isLoop(loop) ? "loop" : "route"} is the same road out and back.`);
+  const kept = (s) => !!s.kept || (s.kept === undefined && (s.curves || 0) >= 3); // out-and-backs the build kept on purpose
+  const good = G.repeatedMeters(route.spurs.filter(kept));
+  const dull = G.repeatedMeters(route.spurs.filter((s) => !kept(s)));
+  const places = [...new Set(route.spurs.filter(kept).map((s) => s.leadsTo).filter(Boolean))];
+  if (good >= G.M_PER_MI) notes.push(`Includes about ${mi(good)} mi driven out and back${places.length ? ` to ${places.join(" and ")}` : " on curvy road"}. Go further down it if you like.`);
+  if (dull >= G.M_PER_MI) notes.push(`About ${mi(dull)} mi of this ${isLoop(loop) ? "loop" : "route"} is the same road out and back.`);
   for (const w of loop.warnings || []) {
     const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
     if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);

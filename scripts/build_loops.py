@@ -20,7 +20,7 @@ Usage:
   python3 scripts/build_loops.py --home "-96.7970,32.7767"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
-Standard library only. A loop costs 3-9 requests (+1 with --home, +1 to name a GPX start town)
+Standard library only. A loop costs 3-6 requests (+1 with --home, +1 to name a GPX start town)
 of TomTom's 2,500 free requests per day.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ ALONG = "https://api.tomtom.com/search/2/searchAlongRoute/{query}.json"
 FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 TWISTY_STEPS = (45, 60, 85, 115)  # degrees of bend per mile for 2, 3, 4, 5 on the 1-5 scale
-BUILD_VERSION = 5  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5: no U-turns)
+BUILD_VERSION = 6  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns)
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
@@ -60,8 +60,12 @@ UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN"}
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
 UTURN_NEAR_M = 2500   # a turnaround this close to a stop is that stop's doing
 UTURN_BACKOFF_M = 60  # move the stop this far before the junction where the dead end starts
-UTURN_MOVE_MAX_M = 1500  # further than this and moving the stop changes the loop; drop it instead
-UTURN_MIN_KEEP = 0.6  # ...but only if the loop keeps at least 60% of its drive time
+UTURN_MOVE_MAX_M = 1500  # a stop this close to the junction is just badly placed: always move it back
+UTURN_KEEP_CURVES = 3    # a longer out-and-back is kept if its road rates this or more on the 1-5 Curves scale
+# ...or if it leads somewhere worth seeing, per OpenStreetMap (free; no TomTom requests). Mirrors are tried in turn.
+OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter")
+SCENERY_RADIUS_M = 500
 UTURN_ENDS_MAX_M = 600  # the start/finish may move only this far: drivers are sent to the loop's start pin
 SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
 SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}
@@ -526,7 +530,8 @@ def import_inbox(doc, key=None, fetch=http_fetch, log=print):
 def build_key(loop):
     """Changes whenever a loop's definition (or its GPX file) changes, so --pending knows to rebuild."""
     h = hashlib.sha1()
-    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx")], sort_keys=True).encode())
+    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx"),
+                         loop.get("keepOutAndBack"), loop.get("cutOutAndBack")], sort_keys=True).encode())
     if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
         h.update((ROOT / loop["gpx"]).read_bytes())
     return h.hexdigest()[:12]
@@ -535,6 +540,72 @@ def build_key(loop):
 # ---------------------------------------------------------------- building
 def repeated_m(coords, via):
     return sum(s["lengthM"] for s in find_spurs(coords, via))
+
+
+_scenery_cache: list[tuple[list, str | None]] = []
+
+
+def _scenery_query(p):
+    lng, lat = p
+    a = f"around:{SCENERY_RADIUS_M},{lat:.6f},{lng:.6f}"
+    return (f'[out:json][timeout:25];is_in({lat:.6f},{lng:.6f})->.in;('
+            f'area.in[boundary~"^(protected_area|national_park)$"][name];'
+            f'area.in[leisure~"^(park|nature_reserve)$"][name];'
+            f'nwr({a})[boundary~"^(protected_area|national_park)$"][name];'
+            f'nwr({a})[natural=water][name];nwr({a})[water~"^(lake|reservoir|river)$"][name];'
+            f'nwr({a})[waterway~"^(river|dam)$"][name];'
+            f'nwr({a})[tourism~"^(viewpoint|attraction|picnic_site|camp_site)$"];'
+            f'nwr({a})[natural~"^(beach|peak|cliff)$"];'
+            f'nwr({a})[leisure~"^(park|nature_reserve|beach_resort|slipway|marina)$"][name];'
+            f');out tags 12;')
+
+
+def _scenic_name(elements):
+    """The most worthwhile named place among OpenStreetMap results, or '' if there's nothing."""
+    def rank(t):
+        if t.get("boundary") in ("protected_area", "national_park") or t.get("leisure") == "nature_reserve":
+            return 0
+        if t.get("natural") == "water" or t.get("water") or t.get("waterway"):
+            return 1
+        if t.get("tourism") == "viewpoint" or t.get("natural") in ("beach", "peak", "cliff"):
+            return 2
+        return 3
+    found = sorted((rank(e.get("tags", {})), i, e.get("tags", {})) for i, e in enumerate(elements))
+    for _, _, t in found:
+        if t.get("name"):
+            return t["name"]
+    generic = {"viewpoint": "a viewpoint", "camp_site": "a campground", "picnic_site": "a picnic area",
+               "beach": "a beach", "peak": "a peak", "cliff": "a cliff"}
+    for _, _, t in found:
+        for v in (t.get("tourism"), t.get("natural")):
+            if v in generic:
+                return generic[v]
+    return ""
+
+
+def scenery(p, fetch=http_fetch, log=print):
+    """Something worth driving to near p (a lake, park, viewpoint...): its name, '' if nothing, or None if
+    OpenStreetMap couldn't be asked. Remembers answers within 300 m for the rest of the run."""
+    for q, name in _scenery_cache:
+        if haversine(p, q) < 300:
+            return name
+    url = "?" + urllib.parse.urlencode({"data": _scenery_query(p)})
+    err = None
+    for base in OVERPASS:
+        try:
+            data = fetch(base + url)
+        except (RuntimeError, KeyRejected, ValueError) as e:  # ValueError: an HTML error page instead of JSON
+            err = e
+            continue
+        if not isinstance(data, dict) or "elements" not in data:
+            err = "no data"
+            continue
+        name = _scenic_name(data["elements"])
+        _scenery_cache.append((list(p), name))
+        return name
+    log(f"      couldn't check the scenery ({str(err)[:80]}); judging by curves only")
+    _scenery_cache.append((list(p), None))
+    return None
 
 
 def point_along(coords, m):
@@ -556,7 +627,7 @@ def uturns(coords, instr):
     Each is {"mouthM": where the dead end starts, "tipM": where you turn, "backM": where you're back at the mouth}."""
     found = []
     gap = 200.0  # find_spurs can't see the last ~gap/2 before the turnaround; add it back
-    for s in find_spurs(coords, (), min_gap_m=gap, min_len_m=50.0):
+    for s in find_spurs(coords, (), near_m=35.0, min_gap_m=gap, min_len_m=50.0):  # 35 m: both sides of a divided road
         reach = s["lengthM"] + gap / 2
         found.append({"mouthM": s["atM"], "tipM": s["atM"] + reach, "backM": s["atM"] + 2 * reach})
     for ins in instr:
@@ -584,69 +655,90 @@ def _uturn_score(parsed, via):
     return (len(uturns(parsed[0], parsed[1])), repeated_m(parsed[0], via))
 
 
-def _uturn_moves(pts, parsed):
-    """Proposed changes to the stops: {index: new point, or None to drop it}, split into short fixes
-    (a stop just up a dead end: move it back to the junction) and long ones (a stop at the end of a
-    long out-and-back road: dropping it is the only way to not turn around)."""
+def segment(coords, a, z):
+    """The part of the line from a to z metres along it."""
+    out, run = [], 0.0
+    for p, q in zip(coords, coords[1:]):
+        if a <= run <= z:
+            out.append(p)
+        run += haversine(p, q)
+    return out
+
+
+def _uturn_moves(pts, parsed, keep=(), cut=(), scenic=None):
+    """Which stops to move: {index: new point}, and which out-and-backs to keep: {index: why}.
+    Several turnarounds at one stop (a pin on a side street off a divided road, say) count as one, from
+    the junction where the route first left its way. Via numbers in keep/cut (from loops.json) win."""
     coords, instr, total = parsed[0], parsed[1], parsed[2]
-    short, long_ = {}, {}
+    by_stop = {}
     for u in uturns(coords, instr):
         k = _blame(u, coords, pts, total)
-        if k is None or k in short or k in long_:
+        if k is None:
             continue
+        g = by_stop.setdefault(k, dict(u))
+        g["mouthM"], g["tipM"], g["backM"] = min(g["mouthM"], u["mouthM"]), max(g["tipM"], u["tipM"]), max(g["backM"], u["backM"])
+    moves, kept = {}, {}
+    for k, u in sorted(by_stop.items()):
         if k == 0:  # left the start the wrong way: start where you're back past it, facing the right way
             back = point_along(coords, u["backM"] + UTURN_BACKOFF_M)
             if haversine(pts[0], back) <= UTURN_ENDS_MAX_M:
-                short[0] = back
+                moves[0] = back
             continue
         mouth = point_along(coords, u["mouthM"] - UTURN_BACKOFF_M)
         far = haversine(pts[k], mouth)
         if k == len(pts) - 1:  # finish: stop at the junction instead of driving past and turning back
             if far <= UTURN_ENDS_MAX_M:
-                short[k] = mouth
-        elif far < UTURN_BACKOFF_M * 2:
-            long_[k] = None  # already moved here and it still turns around: drop it
+                moves[k] = mouth
+            continue
+        if k in cut:
+            moves[k] = mouth
+        elif k in keep:
+            kept[k] = "you asked to keep it"
         elif far <= UTURN_MOVE_MAX_M:
-            short[k] = mouth
+            moves[k] = mouth  # just a badly placed pin
+        elif twisty_score(segment(coords, u["mouthM"], u["tipM"])) >= UTURN_KEEP_CURVES:
+            kept[k] = "curvy road"
         else:
-            long_[k] = None
-    return short, long_
+            place = scenic(point_along(coords, u["tipM"])) if scenic else None
+            if place:
+                kept[k] = f"leads to {place}"
+            else:
+                moves[k] = mouth  # a straight road to nowhere in particular: turn at the junction instead
+    return moves, kept
 
 
-def avoid_uturns(pts, parsed, ask, log=print):
-    """The no U-turn rule. A stop on a dead end (or on the far side of the road) makes the route drive in,
-    turn around and come back. Move that stop back to the junction before the dead end and route again.
-    A stop at the end of a long out-and-back is dropped, if the loop is still worth driving without it.
+def avoid_uturns(pts, parsed, ask, log=print, keep=(), cut=(), scenic=None):
+    """The no U-turn rule. A stop on a side street or dead end makes the route drive in, turn around and
+    come back. Move that stop back to the junction where the route left its way, and route again.
+    Longer out-and-backs stay when the road is curvy (you can always drive further down it) and are cut
+    back to the junction when it's a straight stretch, unless it leads somewhere worth seeing (a lake, a park,
+    a viewpoint). keep/cut are via numbers from loops.json that override all that.
     A change is kept only when it has fewer U-turns."""
     pts = [list(p) for p in pts]
     best, best_score = parsed, _uturn_score(parsed, pts[1:-1])
-    floor = max(LOOP_MIN * 60, parsed[3] * UTURN_MIN_KEEP)
+    tried = set()
     for _ in range(NO_UTURN_ROUNDS):
-        short, long_ = _uturn_moves(pts, best)
-        if len(pts) - 2 - len(long_) < 1:  # always keep at least one via point
-            long_ = {}
-        tries = [{**short, **long_}, short] if long_ and short else [{**short, **long_}]
-        improved = False
-        for moves in tries:
-            if not moves:
-                continue
-            trial = [moves.get(k, p) if k in moves else p for k, p in enumerate(pts)]
-            trial = [p for p in trial if p is not None]
-            try:
-                cand = parse_route(ask(trial))
-            except RuntimeError as e:
-                log(f"      U-turn fix not available ({str(e)[:80]})")
-                return best
-            score = _uturn_score(cand, trial[1:-1])
-            if score[0] < best_score[0] and cand[3] >= floor:
-                dropped = sum(1 for v in moves.values() if v is None)
-                log(f"      U-turns {best_score[0]} -> {score[0]} ({best[3] // 60} -> {cand[3] // 60} min"
-                    + (f", dropped {dropped} via point(s))" if dropped else ")"))
-                best, best_score, pts, improved = cand, score, trial, True
-                break
-        if not improved or not best_score[0]:
+        moves, kept = _uturn_moves(pts, best, keep, cut, scenic)
+        moves = {k: v for k, v in moves.items() if (k, tuple(v)) not in tried}
+        if not moves:
             break
-    if best_score[0]:
+        tried |= {(k, tuple(v)) for k, v in moves.items()}
+        trial = [moves.get(k, p) for k, p in enumerate(pts)]
+        try:
+            cand = parse_route(ask(trial))
+        except RuntimeError as e:
+            log(f"      U-turn fix not available ({str(e)[:80]})")
+            break
+        score = _uturn_score(cand, trial[1:-1])
+        if score[0] < best_score[0] and cand[3] >= LOOP_MIN * 60:
+            log(f"      U-turns {best_score[0]} -> {score[0]} ({best[3] // 60} -> {cand[3] // 60} min, moved {len(moves)} stop(s))")
+            best, best_score, pts = cand, score, trial
+        else:
+            break
+    _, kept = _uturn_moves(pts, best, keep, cut, scenic)
+    for k, why in sorted(kept.items()):
+        log(f"      kept the out-and-back at via #{k}: {why}")
+    if best_score[0] > len(kept):
         log(f"      still turns around {best_score[0]} time(s)")
     return best
 
@@ -676,7 +768,22 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
     def ask(points):
         time.sleep(0.3)
         return route(points, key, route_type="thrilling", avoid=use, extra=extra, fetch=fetch)
-    return avoid_uturns(pts, chosen, ask, log), None
+    keep, cut = out_and_back_choices(loop, log)
+    return avoid_uturns(pts, chosen, ask, log, keep, cut, lambda p: scenery(p, fetch, log)), None
+
+
+def out_and_back_choices(loop, log=print):
+    """Via numbers (1 = first via point) from the loop's keepOutAndBack / cutOutAndBack lists."""
+    n = len(loop.get("via", []))
+    out = []
+    for field in ("keepOutAndBack", "cutOutAndBack"):
+        vals = loop.get(field) or []
+        good = {v for v in vals if isinstance(v, int) and 1 <= v <= n}
+        if len(good) != len(vals):
+            log(f"      {field}: ignoring {[v for v in vals if v not in good]} (via points are numbered 1 to {n})")
+        out.append(good)
+    keep, cut = out
+    return keep - cut, cut
 
 
 def build_gpx_loop(loop, key, fetch, log=print):
@@ -727,6 +834,20 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     is_loop = loop.get("isLoop", True)
     instr = finish_instructions(instr, is_loop)
     spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional
+    keep, cut = out_and_back_choices(loop, log=lambda *_: None)
+    for sp in spurs:
+        sp["curves"] = twisty_score(segment(coords, sp["atM"], sp["atM"] + sp["lengthM"]))
+        v = sp["nearVia"]
+        if v in cut:
+            continue
+        if v in keep:
+            sp["kept"] = "you asked to keep it"
+        elif sp["curves"] >= UTURN_KEEP_CURVES:
+            sp["kept"] = "curvy road"
+        elif v and sp["lengthM"] >= UTURN_MOVE_MAX_M:
+            place = scenery(sp["tip"], fetch, log)
+            if place:
+                sp["kept"], sp["leadsTo"] = f"leads to {place}", place
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
                  "coords": coords, "instructions": instr, "spurs": spurs}
@@ -769,7 +890,11 @@ def limit_warnings(loop, route_doc):
         w.append(f"approach {loop['approachMin']} min is over ~3 h")
     for s in route_doc["spurs"]:
         where = f"via #{s['nearVia']}" if s["nearVia"] else f"near {s['tip'][1]},{s['tip'][0]}"
-        w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop")
+        if s.get("kept"):
+            w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}), kept: {s['kept']}")
+        else:
+            hint = f"; to keep it anyway add {s['nearVia']} to keepOutAndBack" if s["nearVia"] else ""
+            w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop{hint}")
     return w
 
 
