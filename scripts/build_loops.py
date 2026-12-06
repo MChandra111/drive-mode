@@ -20,7 +20,7 @@ Usage:
   python3 scripts/build_loops.py --home "-96.7678,33.1526"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
-Standard library only. A loop costs 1-3 requests (+1 with --home, +1 to name a GPX start town)
+Standard library only. A loop costs 3-9 requests (+1 with --home, +1 to name a GPX start town)
 of TomTom's 2,500 free requests per day.
 """
 from __future__ import annotations
@@ -48,9 +48,21 @@ GPX_DIR = ROOT / "data" / "gpx"
 INBOX = ROOT / "gpx-inbox"
 API = "https://api.tomtom.com/routing/1/calculateRoute/{locs}/json"
 REVGEO = "https://api.tomtom.com/search/2/reverseGeocode/{lat:.6f},{lng:.6f}.json"
-BUILD_VERSION = 2  # bump to force every loop to rebuild with --pending
+ALONG = "https://api.tomtom.com/search/2/searchAlongRoute/{query}.json"
+FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
+FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
+TWISTY_STEPS = (45, 60, 85, 115)  # degrees of bend per mile for 2, 3, 4, 5 on the 1-5 scale
+BUILD_VERSION = 5  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5: no U-turns)
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
+NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
+UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN"}
+NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
+UTURN_NEAR_M = 2500   # a turnaround this close to a stop is that stop's doing
+UTURN_BACKOFF_M = 60  # move the stop this far before the junction where the dead end starts
+UTURN_MOVE_MAX_M = 1500  # further than this and moving the stop changes the loop; drop it instead
+UTURN_MIN_KEEP = 0.6  # ...but only if the loop keeps at least 60% of its drive time
+UTURN_ENDS_MAX_M = 600  # the start/finish may move only this far: drivers are sent to the loop's start pin
 SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
 SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}
 FIDELITY_OK = 0.95      # share of the GPX line the built route must stay within FIDELITY_M of
@@ -116,6 +128,57 @@ def resample(coords, step=25.0):
     if coords:
         out.append(((coords[-1][0], coords[-1][1]), total, out[-1][2] if out else 0.0))
     return out
+
+
+def bend_totals(coords, step=10.0, arm=3, corner=45.0, smooth=3):
+    """How much the road bends: degrees of heading change per mile, counting smooth curves only.
+    Sharp corners (junction turns, U-turns) are masked out, so grid farm roads don't count as curvy,
+    and headings come from 60 m chords so 1 m GPS jitter on straight roads doesn't add up."""
+    p = [q for q, _, _ in resample(coords, step)]
+    n = len(p)
+    if n < 2 * arm + 2:
+        return 0.0, 0.0
+    diff = lambda a, b: abs((b - a + 180) % 360 - 180)
+    mask = [False] * n
+    for i in range(arm, n - arm):
+        if diff(bearing(p[i - arm], p[i]), bearing(p[i], p[i + arm])) > corner:
+            for j in range(max(0, i - arm - 1), min(n, i + arm + 2)):
+                mask[j] = True
+    h = [bearing(p[i - smooth], p[i + smooth]) if smooth <= i < n - smooth and p[i - smooth] != p[i + smooth] else None
+         for i in range(n)]
+    total = sum(diff(h[i - 1], h[i]) for i in range(1, n)
+                if h[i] is not None and h[i - 1] is not None and not mask[i] and not mask[i - 1])
+    return total, n * step / 1609.344  # degrees, miles
+
+
+def bend_per_mile(coords, **kw):
+    deg, miles = bend_totals(coords, **kw)
+    return deg / miles if miles else 0.0
+
+
+def twisty_score(coords, sections=()):
+    """1 (mostly straight) to 5 (very twisty). Town stretches (TomTom 'urban' sections) are left out:
+    curvy subdivision streets aren't what anyone means by a twisty drive."""
+    urban = [(s["startPointIndex"], s["endPointIndex"]) for s in sections
+             if s.get("sectionType") == "URBAN" and "startPointIndex" in s and "endPointIndex" in s]
+    runs, run = [], []
+    for i, c in enumerate(coords):
+        if any(a <= i <= b for a, b in urban):
+            if len(run) > 1:
+                runs.append(run)
+            run = [c]  # keep the boundary point so the next rural run starts where town ended
+        else:
+            run.append(c)
+    if len(run) > 1:
+        runs.append(run)
+    deg = miles = 0.0
+    for r in runs:
+        d, m = bend_totals(r)
+        deg, miles = deg + d, miles + m
+    if miles < 0.2 * line_length(coords) / 1609.344:  # nearly all town: score the whole thing
+        deg, miles = bend_totals(coords)
+    b = deg / miles if miles else 0.0
+    return 1 + sum(b >= t for t in TWISTY_STEPS)
 
 
 def thin(coords, min_gap_m):
@@ -291,7 +354,7 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     params += [("avoid", a) for a in avoid]
     if instructions:
         params += [("instructionsType", "text"), ("language", "en-US")]
-    params += [("sectionType", "toll"), ("sectionType", "motorway")]
+    params += [("sectionType", "toll"), ("sectionType", "motorway"), ("sectionType", "urban"), ("sectionType", "speedLimit")]
     params += list((extra or {}).items())
     url = API.format(locs=urllib.parse.quote(locs, safe=":,")) + "?" + urllib.parse.urlencode(params)
     body = {"supportingPoints": [{"latitude": lat, "longitude": lng} for lng, lat in supporting]} if supporting else None
@@ -299,6 +362,40 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     if not data.get("routes"):
         raise RuntimeError(f"No route returned: {json.dumps(data)[:300]}")
     return data["routes"][0]
+
+
+def fuel_along(coords, key, fetch=http_fetch, log=print):
+    """Gas stations within ~5 min of the route, in driving order: [{name, town, atM, detourS}].
+    None if the search failed (so the app says nothing rather than 'no gas')."""
+    pts = thin(coords, 200)
+    params = {"key": key, "maxDetourTime": FUEL_MAX_DETOUR_S, "limit": 20, "categorySet": FUEL_CATEGORY,
+              "spreadingMode": "auto"}
+    url = ALONG.format(query="petrol%20station") + "?" + urllib.parse.urlencode(params)
+    try:
+        data = fetch(url, {"route": {"points": [{"lat": y, "lon": x} for x, y in pts]}})
+    except Exception as e:  # a missing gas list must never cost us a built loop
+        log(f"      gas station search failed ({str(e)[:80]})")
+        return None
+    samples = resample(coords, 50)
+    grid = {}
+    for p, d, _ in samples:
+        grid.setdefault((int(p[0] / 0.01), int(p[1] / 0.01)), []).append((p, d))
+    out = []
+    for r in data.get("results", []):
+        pos = r.get("position") or {}
+        if "lat" not in pos or r.get("detourTime", 0) > FUEL_MAX_DETOUR_S:
+            continue
+        q = (pos["lon"], pos["lat"])
+        cx, cy = int(q[0] / 0.01), int(q[1] / 0.01)
+        near = [(haversine(q, p), d) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for p, d in grid.get((cx + dx, cy + dy), ())]
+        if not near:
+            continue
+        addr = r.get("address") or {}
+        out.append({"name": ((r.get("poi") or {}).get("name") or "Gas station")[:40],
+                    "town": addr.get("municipality") or addr.get("municipalitySubdivision") or "",
+                    "atM": round(min(near)[1]), "detourS": round(r.get("detourTime", 0))})
+    out.sort(key=lambda f: f["atM"])
+    return out
 
 
 def reverse_geocode(p, key, fetch=http_fetch):
@@ -335,6 +432,26 @@ def parse_route(r):
         instr.append(item)
     s = r["summary"]
     return coords, instr, s["lengthInMeters"], s["travelTimeInSeconds"], r.get("sections", [])
+
+
+def speed_limits(sections, coords):
+    """Posted limits along the route as [[startM, endM, mph], ...], neighbours with the same limit merged.
+    US limits are posted in 5 mph steps, so TomTom's km/h (105 = 65 mph) rounds cleanly."""
+    from itertools import accumulate
+    cum = [0.0, *accumulate(haversine(a, b) for a, b in zip(coords, coords[1:]))]
+    out = []
+    for s in sorted((s for s in sections if s.get("sectionType") == "SPEED_LIMIT" and s.get("maxSpeedLimitInKmh")),
+                    key=lambda s: s.get("startPointIndex", 0)):
+        i, j = s.get("startPointIndex", 0), min(s.get("endPointIndex", 0), len(cum) - 1)
+        if j <= i:
+            continue
+        mph = int(round(s["maxSpeedLimitInKmh"] / 1.609344 / 5) * 5)
+        a, b = round(cum[min(i, j)]), round(cum[j])
+        if out and out[-1][2] == mph and a - out[-1][1] < 30:
+            out[-1][1] = b
+        else:
+            out.append([a, b, mph])
+    return out
 
 
 def section_warnings(sections, coords):
@@ -416,10 +533,150 @@ def build_key(loop):
 
 
 # ---------------------------------------------------------------- building
-def build_waypoint_loop(loop, key, extra, fetch):
+def repeated_m(coords, via):
+    return sum(s["lengthM"] for s in find_spurs(coords, via))
+
+
+def point_along(coords, m):
+    """The point m metres along the line."""
+    if m <= 0:
+        return list(coords[0])
+    run = 0.0
+    for a, b in zip(coords, coords[1:]):
+        seg = haversine(a, b)
+        if seg and run + seg >= m:
+            t = (m - run) / seg
+            return [round(a[0] + (b[0] - a[0]) * t, 6), round(a[1] + (b[1] - a[1]) * t, 6)]
+        run += seg
+    return list(coords[-1])
+
+
+def uturns(coords, instr):
+    """Where the route turns around: TomTom's own U-turn steps, plus any out-and-back the line shows.
+    Each is {"mouthM": where the dead end starts, "tipM": where you turn, "backM": where you're back at the mouth}."""
+    found = []
+    gap = 200.0  # find_spurs can't see the last ~gap/2 before the turnaround; add it back
+    for s in find_spurs(coords, (), min_gap_m=gap, min_len_m=50.0):
+        reach = s["lengthM"] + gap / 2
+        found.append({"mouthM": s["atM"], "tipM": s["atM"] + reach, "backM": s["atM"] + 2 * reach})
+    for ins in instr:
+        if ins.get("maneuver") in UTURN_MANEUVERS and not any(abs(u["tipM"] - ins["d"]) < 400 for u in found):
+            found.append({"mouthM": max(0, ins["d"] - 100), "tipM": ins["d"], "backM": ins["d"] + 100})
+    return sorted(found, key=lambda u: u["tipM"])
+
+
+def _blame(u, coords, pts, total):
+    """Which stop (index into pts) made the route turn around, or None."""
+    tip = point_along(coords, u["tipM"])
+    k, d = min(((k, haversine(tip, p)) for k, p in enumerate(pts[:-1])), key=lambda kd: kd[1])
+    if d > UTURN_NEAR_M:
+        return None
+    if k == 0:  # the start/finish only counts at the very beginning or end, not when the loop passes by it
+        if u["tipM"] < 2 * UTURN_NEAR_M:
+            return 0
+        if total - u["tipM"] < 2 * UTURN_NEAR_M:
+            return len(pts) - 1
+        return None
+    return k
+
+
+def _uturn_score(parsed, via):
+    return (len(uturns(parsed[0], parsed[1])), repeated_m(parsed[0], via))
+
+
+def _uturn_moves(pts, parsed):
+    """Proposed changes to the stops: {index: new point, or None to drop it}, split into short fixes
+    (a stop just up a dead end: move it back to the junction) and long ones (a stop at the end of a
+    long out-and-back road: dropping it is the only way to not turn around)."""
+    coords, instr, total = parsed[0], parsed[1], parsed[2]
+    short, long_ = {}, {}
+    for u in uturns(coords, instr):
+        k = _blame(u, coords, pts, total)
+        if k is None or k in short or k in long_:
+            continue
+        if k == 0:  # left the start the wrong way: start where you're back past it, facing the right way
+            back = point_along(coords, u["backM"] + UTURN_BACKOFF_M)
+            if haversine(pts[0], back) <= UTURN_ENDS_MAX_M:
+                short[0] = back
+            continue
+        mouth = point_along(coords, u["mouthM"] - UTURN_BACKOFF_M)
+        far = haversine(pts[k], mouth)
+        if k == len(pts) - 1:  # finish: stop at the junction instead of driving past and turning back
+            if far <= UTURN_ENDS_MAX_M:
+                short[k] = mouth
+        elif far < UTURN_BACKOFF_M * 2:
+            long_[k] = None  # already moved here and it still turns around: drop it
+        elif far <= UTURN_MOVE_MAX_M:
+            short[k] = mouth
+        else:
+            long_[k] = None
+    return short, long_
+
+
+def avoid_uturns(pts, parsed, ask, log=print):
+    """The no U-turn rule. A stop on a dead end (or on the far side of the road) makes the route drive in,
+    turn around and come back. Move that stop back to the junction before the dead end and route again.
+    A stop at the end of a long out-and-back is dropped, if the loop is still worth driving without it.
+    A change is kept only when it has fewer U-turns."""
+    pts = [list(p) for p in pts]
+    best, best_score = parsed, _uturn_score(parsed, pts[1:-1])
+    floor = max(LOOP_MIN * 60, parsed[3] * UTURN_MIN_KEEP)
+    for _ in range(NO_UTURN_ROUNDS):
+        short, long_ = _uturn_moves(pts, best)
+        if len(pts) - 2 - len(long_) < 1:  # always keep at least one via point
+            long_ = {}
+        tries = [{**short, **long_}, short] if long_ and short else [{**short, **long_}]
+        improved = False
+        for moves in tries:
+            if not moves:
+                continue
+            trial = [moves.get(k, p) if k in moves else p for k, p in enumerate(pts)]
+            trial = [p for p in trial if p is not None]
+            try:
+                cand = parse_route(ask(trial))
+            except RuntimeError as e:
+                log(f"      U-turn fix not available ({str(e)[:80]})")
+                return best
+            score = _uturn_score(cand, trial[1:-1])
+            if score[0] < best_score[0] and cand[3] >= floor:
+                dropped = sum(1 for v in moves.values() if v is None)
+                log(f"      U-turns {best_score[0]} -> {score[0]} ({best[3] // 60} -> {cand[3] // 60} min"
+                    + (f", dropped {dropped} via point(s))" if dropped else ")"))
+                best, best_score, pts, improved = cand, score, trial, True
+                break
+        if not improved or not best_score[0]:
+            break
+    if best_score[0]:
+        log(f"      still turns around {best_score[0]} time(s)")
+    return best
+
+
+def build_waypoint_loop(loop, key, extra, fetch, log=print):
+    """Ask TomTom twice: as-is, and told not to reuse roads. A loop that doesn't drive the same road
+    out and back is nicer, but only if it doesn't send you on a long detour to get there.
+    Then apply the no U-turn rule to whichever won."""
     pts = [loop["start"], *loop["via"], loop["start"]]
-    r = route(pts, key, route_type="thrilling", avoid=["tollRoads", "motorways"], extra=extra, fetch=fetch)
-    return parse_route(r), None
+    avoid = ["tollRoads", "motorways"]
+    plain = parse_route(route(pts, key, route_type="thrilling", avoid=avoid, extra=extra, fetch=fetch))
+    chosen, use = plain, avoid
+    time.sleep(0.3)
+    try:
+        fresh = parse_route(route(pts, key, route_type="thrilling", avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
+    except RuntimeError as e:
+        log(f"      no-repeat route not available ({str(e)[:80]})")
+        fresh = None
+    if fresh:
+        rp, rf = repeated_m(plain[0], loop["via"]), repeated_m(fresh[0], loop["via"])
+        if rf < rp and fresh[3] <= plain[3] * NO_REPEAT_MAX_SLOWER:
+            log(f"      fewer repeated roads ({rp / 1000:.1f} -> {rf / 1000:.1f} km, {plain[3] // 60} -> {fresh[3] // 60} min)")
+            chosen, use = fresh, [*avoid, "alreadyUsedRoads"]
+        elif rf < rp:
+            log(f"      kept the route with repeats: avoiding them takes {fresh[3] // 60} min instead of {plain[3] // 60}")
+
+    def ask(points):
+        time.sleep(0.3)
+        return route(points, key, route_type="thrilling", avoid=use, extra=extra, fetch=fetch)
+    return avoid_uturns(pts, chosen, ask, log), None
 
 
 def build_gpx_loop(loop, key, fetch, log=print):
@@ -466,13 +723,21 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     if is_gpx:
         (coords, instr, length_m, time_s, sections), score = build_gpx_loop(loop, key, fetch, log)
     else:
-        (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch)
+        (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch, log)
     is_loop = loop.get("isLoop", True)
     instr = finish_instructions(instr, is_loop)
     spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
                  "coords": coords, "instructions": instr, "spurs": spurs}
+    time.sleep(0.3)
+    fuel = fuel_along(coords, key, fetch, log)
+    if fuel is not None:
+        route_doc["fuel"] = fuel
+    loop["twisty"] = twisty_score(coords, sections)
+    limits = speed_limits(sections, coords)
+    if limits:
+        route_doc["limits"] = limits
 
     loop["loopMin"] = round(time_s / 60)
     loop["loopMi"] = round(length_m / 1609.344)

@@ -35,9 +35,9 @@ If git asks you to sign in, the easiest route is `brew install gh && gh auth log
 2. Repo **Settings → Secrets and variables → Actions → New repository secret**:
    - `TOMTOM_KEY` = your TomTom key (required for routes)
    - `DRIVE_MODE_HOME` = `-96.7678,33.1526` (optional: times the drive from home to each start; secrets stay private even though the repo is public)
-3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 18 loops (~40 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
+3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 18 loops (~75–150 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
 
-Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your time limits) show on each loop's page in the app and in the Action's log.
+Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your time limits) are in the Action's log and under **Route build notes** at the bottom of each loop's page (collapsed, so drivers aren't bothered). Drivers only see a short note when it matters to them, such as "About 14 mi of this loop is the same road out and back" or toll roads on the route.
 
 ## Adding routes from GPX
 
@@ -54,9 +54,9 @@ export TOMTOM_KEY=your_key
 python3 scripts/build_loops.py --pending --home "-96.7678,33.1526"
 git add data gpx-inbox && git commit -m "Build routes" && git push
 ```
-`--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 1 request each, GPX routes 1–3, +1 with home.
+`--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 3–9 requests each (route, no-repeat route, gas stations, up to 6 U-turn fixes), GPX routes 2–4, +1 with home.
 
-The script warns about **out-and-back stretches** on waypoint loops (a via point off the loop makes you drive to it and back on the same road). Move that via point onto the road you want in `data/loops.json` and push; only that loop rebuilds.
+The script avoids **out-and-back stretches** on waypoint loops where it can: it asks TomTom for the route as-is and again with "don't reuse roads", and keeps the second unless it's more than 25% slower. Then the **no U-turn rule**: wherever the route turns around (TomTom's own "make a U-turn" steps, or any spot where the line doubles back on itself), the script works out which stop caused it. A stop just up a dead end (within 1.5 km) is moved back to the junction before it; the start and finish move at most 600 m, since drivers are sent to the start pin. A stop at the end of a long out-and-back is dropped, but only if the loop keeps at least 60% of its drive time and a via point remains. It reroutes up to 3 times and keeps a change only when it has fewer U-turns. Your `data/loops.json` is never edited; only the built route changes. Whatever repeats remain are listed as warnings. They usually come from via points that all sit on one road, or one placed on a dead end. Move that via point onto a different road in `data/loops.json` and push; only that loop rebuilds.
 
 ### Adding or editing a waypoint loop
 Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a `start`, 2 to 4 `via` points along the good roads, and a `blurb`. Then push.
@@ -76,6 +76,15 @@ Try it at home first with **Preview drive** (simulated GPS at 6× speed). It pla
 - Spoken cues come about half a mile before a turn and again ~500 ft before it. Distances scale with speed.
 - If you're more than ~150 ft off the line for 3 fixes, the banner turns red and points back to the loop **ahead** of where you left it, not to the finish, so a missed turn doesn't skip the fun part. **Route me back** opens Apple or Google Maps to that point. No TomTom key is needed in the app.
 - Time left is the TomTom typical-traffic loop time, scaled by distance remaining.
+
+## On the list and loop pages
+
+- **Sort by** trip time, **Curviest** (each loop's *Curves* rating, 1–5, measures how much the road bends per mile outside towns, ignoring junction turns), or **Nearest** (asks for your location once, straight-line distance).
+- **Gas along the way** and the longest stretch without gas, on longer loops (stations within ~5 min of the route, looked up when routes are built).
+- **Sunset heads-up** when you'd finish after dark, or when it's already dark.
+- **Drive history**: finishing a loop marks it driven (or tap *Mark as driven*); *Hide loops I've driven* shows what's left. Stored on this phone only.
+- **Continue a drive**: if the phone closes the app mid-loop, reopen it within 12 hours and tap *Continue* to pick up where you were. Tapping *End* twice forgets it.
+- **Speed limit** on the drive screen, next to your speed, from TomTom's map data (saved when routes are built, so it can be missing or out of date). If you stay 5+ mph over for a few seconds, your speed box turns red. It's visual only: no sounds.
 
 ## Other buttons
 

@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -109,6 +110,8 @@ class WaypointLoopTests(unittest.TestCase):
         calls = []
 
         def fetch(url, body=None):
+            if "searchAlongRoute" in url:
+                return {"results": []}
             calls.append((url, body))
             if "routeType=fastest" in url:
                 return {"routes": [{"summary": {"lengthInMeters": 200000, "travelTimeInSeconds": 7020}}]}
@@ -117,14 +120,154 @@ class WaypointLoopTests(unittest.TestCase):
         loop = {"id": "t", "start": list(START), "via": [[-97.06, 34.49]], "approachMin": 0, "loopMin": 0, "loopMi": 0}
         rd, warn = B.build_one(loop, "KEY", home=[-96.77, 33.15], extra={"windingness": "high"}, fetch=fetch)
         url = calls[0][0]
-        for part in ("routeType=thrilling", "avoid=tollRoads", "avoid=motorways", "traffic=false",
+        for part in ("routeType=thrilling", "avoid=tollRoads", "avoid=motorways", "traffic=false", "sectionType=speedLimit",
                      "instructionsType=text", "windingness=high", "34.500000,-97.120000:34.490000,-97.060000:34.500000,-97.120000"):
             self.assertIn(part, url)
-        self.assertNotIn("avoid=motorways", calls[1][0])
-        self.assertIn("routeType=fastest&", calls[1][0])
+        self.assertNotIn("alreadyUsedRoads", url)
+        self.assertIn("avoid=alreadyUsedRoads", calls[1][0])  # second try: don't reuse roads
+        approach = next(u for u, _ in calls if "routeType=fastest" in u)
+        self.assertNotIn("avoid=motorways", approach)
         self.assertEqual((loop["loopMin"], loop["loopMi"], loop["approachMin"]), (25, 11, 117))
         self.assertEqual(len(rd["spurs"]), 1)
         self.assertTrue(any("out and back" in w for w in B.limit_warnings(loop, rd)))
+
+    def _pick(self, fresh_coords):
+        loop = {"id": "t", "start": list(START), "via": [[START[0] + 5000 * DLNG, START[1] - 1000 * DLAT]]}
+
+        def fetch(url, body=None):
+            return tt_route(fresh_coords) if "alreadyUsedRoads" in url else fake_response()
+        return B.build_waypoint_loop(loop, "KEY", {}, fetch, log=lambda *_: None)[0]
+
+    def test_prefers_route_without_repeats(self):
+        clean = path([(5000, 0, 40), (0, 3000, 40), (-5000, 0, 40), (0, -3000, 40)])  # ~16 km, no spur
+        coords = self._pick(clean)[0]
+        self.assertEqual(len(coords), len(clean))
+
+    def test_keeps_repeats_when_avoiding_them_is_a_long_detour(self):
+        detour = path([(15000, 0, 60), (0, 5000, 40), (-15000, 0, 60), (0, -5000, 40)])  # ~40 km, way slower
+        coords = self._pick(detour)[0]
+        self.assertEqual(len(coords), len(synthetic_points()))
+
+    # ---- no U-turn rule
+    CLEAN = staticmethod(lambda: path([(5000, 0, 50), (0, 3000, 30), (-5000, 0, 50), (0, -3000, 30)]))
+
+    def _near(self, a, b, m=150):
+        return B.haversine(a, b) < m
+
+    def test_uturns_found_from_instructions_and_shape(self):
+        coords = synthetic_points()
+        found = B.uturns(coords, [])
+        self.assertEqual(len(found), 1)
+        self.assertAlmostEqual(found[0]["mouthM"], 5000, delta=60)
+        self.assertAlmostEqual(found[0]["tipM"], 6000, delta=60)
+        clean = self.CLEAN()
+        self.assertEqual(B.uturns(clean, []), [])
+        only_instr = B.uturns(clean, [{"d": 9000, "maneuver": "TRY_MAKE_UTURN", "msg": "Try to make a U-turn"}])
+        self.assertEqual([u["tipM"] for u in only_instr], [9000])
+
+    def _rule(self, pts, first, answer):
+        asked = []
+
+        def ask(points):
+            asked.append(points)
+            return answer(points)["routes"][0]
+        with mock.patch.object(B, "LOOP_MIN", 0):
+            out = B.avoid_uturns(pts, B.parse_route(first["routes"][0]), ask, log=lambda *_: None)
+        return out, asked
+
+    def test_dead_end_via_moved_back_to_the_junction(self):
+        via = [START[0] + 5000 * DLNG, START[1] - 1000 * DLAT]  # 1 km down a dead end
+        junction = [START[0] + 5000 * DLNG, START[1]]
+        pts = [list(START), via, list(START)]
+        out, asked = self._rule(pts, fake_response(),
+                                lambda p: tt_route(self.CLEAN()) if self._near(p[1], junction) else fake_response())
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(self._near(asked[0][1], junction), asked[0])
+        self.assertEqual(B.uturns(out[0], out[1]), [])
+
+    def test_keeps_original_when_moving_does_not_help(self):
+        via = [START[0] + 5000 * DLNG, START[1] - 1000 * DLAT]
+        out, asked = self._rule([list(START), via, list(START)], fake_response(), lambda p: fake_response())
+        self.assertEqual(len(out[0]), len(synthetic_points()))
+
+    def _long_spur(self):
+        """Square loop with a 4 km out-and-back to via 2 halfway up the east side."""
+        return path([(5000, 0, 50), (0, 1500, 15), (4000, 0, 40), (-4000, 0, 40), (0, 1500, 15), (-5000, 0, 50), (0, -3000, 30)])
+
+    def test_long_out_and_back_via_dropped_if_loop_stays_worth_it(self):
+        v1 = [START[0] + 5000 * DLNG, START[1]]
+        v2 = [START[0] + 9000 * DLNG, START[1] + 1500 * DLAT]  # end of the 4 km spur
+        v3 = [START[0], START[1] + 3000 * DLAT]
+        pts = [list(START), v1, v2, v3, list(START)]
+        out, asked = self._rule(pts, tt_route(self._long_spur()), lambda p: tt_route(self.CLEAN()))
+        self.assertEqual(len(asked[0]), 4)  # v2 dropped
+        self.assertEqual(B.uturns(out[0], out[1]), [])
+
+    def test_long_out_and_back_kept_when_dropping_guts_the_loop(self):
+        v1 = [START[0] + 5000 * DLNG, START[1]]
+        v2 = [START[0] + 9000 * DLNG, START[1] + 1500 * DLAT]
+        v3 = [START[0], START[1] + 3000 * DLAT]
+        tiny = path([(1000, 0, 10), (0, 1000, 10), (-1000, 0, 10), (0, -1000, 10)])
+        out, asked = self._rule([list(START), v1, v2, v3, list(START)], tt_route(self._long_spur()), lambda p: tt_route(tiny))
+        self.assertGreater(len(B.uturns(out[0], out[1])), 0)
+        self.assertGreater(B.line_length(out[0]), 20000)
+
+    def test_start_facing_the_wrong_way_moves_the_start(self):
+        wrong = path([(-400, 0, 8), (400, 0, 8), (5000, 0, 50), (0, 3000, 30), (-5000, 0, 50), (0, -3000, 30)])
+        v1 = [START[0] + 5000 * DLNG, START[1] + 3000 * DLAT]
+        out, asked = self._rule([list(START), v1, list(START)], tt_route(wrong), lambda p: tt_route(self.CLEAN()))
+        self.assertGreater(asked[0][0][0], START[0])  # new start is east of the old one, past the turnaround
+        self.assertTrue(self._near(asked[0][0], START))
+
+    def test_fuel_along_orders_stations_and_skips_far_detours(self):
+        coords = path([(10000, 0, 100)])  # 10 km due east
+        seen = {}
+
+        def fetch(url, body=None):
+            seen["url"], seen["body"] = url, body
+            st = lambda m, dy, name, town, detour: {"poi": {"name": name}, "address": {"municipality": town},
+                                                     "position": {"lat": START[1] + dy * DLAT, "lon": START[0] + m * DLNG},
+                                                     "detourTime": detour}
+            return {"results": [st(8000, 30, "Valero", "Antlers", 40), st(2000, -20, "Shell", "Davis", 10),
+                                st(5000, 900, "Far Away Gas", "Elsewhere", 900)]}
+
+        out = B.fuel_along(coords, "KEY", fetch, log=lambda *_: None)
+        self.assertIn("searchAlongRoute", seen["url"])
+        self.assertIn("categorySet=7311", seen["url"])
+        self.assertGreater(len(seen["body"]["route"]["points"]), 10)
+        self.assertEqual([(f["name"], f["town"]) for f in out], [("Shell", "Davis"), ("Valero", "Antlers")])
+        self.assertAlmostEqual(out[0]["atM"], 2000, delta=60)
+        self.assertAlmostEqual(out[1]["atM"], 8000, delta=60)
+
+    def test_fuel_along_returns_none_when_search_fails(self):
+        def fetch(url, body=None):
+            raise RuntimeError("HTTP 403")
+        self.assertIsNone(B.fuel_along(path([(5000, 0, 50)]), "KEY", fetch, log=lambda *_: None))
+
+    def test_twisty_score_curves_beat_corners(self):
+        # A wiggly road (sine wave, 300 m wavelength) vs a stair-step of right-angle corners.
+        wiggle = [[START[0] + i * 10 * DLNG, START[1] + 40 * math.sin(i * 10 / 300 * 2 * math.pi) * DLAT] for i in range(1000)]
+        stairs = path([(500, 0, 25), (0, 500, 25)] * 10)
+        straight = path([(10000, 0, 400)])
+        self.assertEqual(B.twisty_score(straight), 1)
+        self.assertEqual(B.twisty_score(stairs), 1)
+        self.assertGreaterEqual(B.twisty_score(wiggle), 4)
+        # The same wiggles inside a town don't count.
+        town = [{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 999}]
+        self.assertLessEqual(B.twisty_score(wiggle + straight, town), 2)
+
+    def test_speed_limits_in_mph_merged_by_stretch(self):
+        coords = path([(5000, 0, 50)])  # 100 m between points
+        secs = [{"sectionType": "SPEED_LIMIT", "startPointIndex": 0, "endPointIndex": 10, "maxSpeedLimitInKmh": 56},
+                {"sectionType": "SPEED_LIMIT", "startPointIndex": 10, "endPointIndex": 30, "maxSpeedLimitInKmh": 105},
+                {"sectionType": "SPEED_LIMIT", "startPointIndex": 30, "endPointIndex": 50, "maxSpeedLimitInKmh": 105},
+                {"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 5}]
+        lim = B.speed_limits(secs, coords)
+        self.assertEqual([l[2] for l in lim], [35, 65])
+        self.assertAlmostEqual(lim[0][1], 1000, delta=20)
+        self.assertAlmostEqual(lim[1][0], 1000, delta=20)
+        self.assertAlmostEqual(lim[1][1], 5000, delta=20)
+        self.assertEqual(B.speed_limits([], coords), [])
 
     def test_section_warnings(self):
         coords = path([(5000, 0, 50)])
@@ -188,6 +331,8 @@ class GpxTests(unittest.TestCase):
             calls = []
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 calls.append((url, body))
                 return tt_route(pts)
 
@@ -208,6 +353,8 @@ class GpxTests(unittest.TestCase):
             calls = []
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 calls.append((url, body))
                 if body:  # reconstruction cuts the corner badly
                     return tt_route(path([(4000, 4000, 60), (-4000, -4000, 60)]))
@@ -225,6 +372,8 @@ class GpxTests(unittest.TestCase):
             loop = self._gpx_loop(repo, pts)
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 if body:
                     raise RuntimeError("HTTP 400: supportingPoints not allowed")
                 return tt_route(path([(4000, 4000, 60), (-4000, -4000, 60)]))
@@ -245,6 +394,8 @@ class GpxTests(unittest.TestCase):
             def fetch(url, body=None):
                 if "reverseGeocode" in url:
                     return {"addresses": [{"address": {"municipality": "Lucas", "countrySubdivision": "Texas"}}]}
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 n["route"] += 1
                 return fake_response() if "thrilling" in url else tt_route(pts)
 
@@ -265,7 +416,7 @@ class GpxTests(unittest.TestCase):
             out["loops"][0]["via"].append([-97.0, 34.45])  # edit a loop -> only it rebuilds
             B.LOOPS_FILE.write_text(json.dumps(out))
             B.main(["--pending"], fetch=fetch)
-            self.assertEqual(n["route"], first + 1)
+            self.assertEqual(n["route"], first + 3)  # as-is + no-repeat + one try at the U-turn
 
 
 if __name__ == "__main__":

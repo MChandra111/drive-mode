@@ -33,6 +33,15 @@ export class LoopNavigator {
     this.done = false;
   }
 
+  // Pick up a drive that was interrupted (app closed, phone restarted): matching resumes around
+  // the saved spot, cues already passed stay quiet, and the finish still needs most of the loop driven.
+  restore({ along, maxAlong } = {}) {
+    this.reset();
+    if (typeof along !== "number" || !Number.isFinite(along)) return;
+    this.along = Math.max(0, Math.min(this.total, along));
+    this.maxAlong = Math.max(this.along, Math.min(this.total, maxAlong || 0));
+  }
+
   // Best match among segments [i0, i1]. Returns {i, along, dist, point, score}.
   _search(p, i0, i1, heading, moving) {
     let best = null;

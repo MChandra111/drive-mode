@@ -18,7 +18,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // ---------------------------------------------------------------- settings (localStorage can throw)
 const settings = (() => {
-  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple" };
+  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false };
   let s = { ...defaults };
   try { s = { ...defaults, ...JSON.parse(localStorage.getItem("dm-settings") || "{}") }; } catch {}
   return new Proxy(s, {
@@ -28,6 +28,35 @@ const settings = (() => {
 // Auto = dark from about sunset to sunrise. One point near Dallas is close enough for every loop (minutes).
 const SUN_AT = [-96.8, 32.9];
 const isNight = () => settings.theme === "night" || (settings.theme === "auto" && G.isDark(new Date(), ...SUN_AT));
+
+// ---------------------------------------------------------------- per-device stores (this phone only)
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+// Drive history: { loopId: [{ at, done }] }, newest first. done = drove the whole loop.
+const driveLog = {
+  all: () => store.get("dm-history", {}),
+  of: (id) => driveLog.all()[id] || [],
+  driven: (id) => driveLog.of(id).some((e) => e.done),
+  lastDone: (id) => driveLog.of(id).find((e) => e.done),
+  add(id, done) { const a = driveLog.all(); a[id] = [{ at: Date.now(), done }, ...(a[id] || [])].slice(0, 20); store.set("dm-history", a); },
+  clear(id) { const a = driveLog.all(); delete a[id]; store.set("dm-history", a); },
+};
+// A drive in progress, so it can be picked up again after iOS closes the app in the background.
+const RESUME_MAX_MS = 12 * 3600 * 1000;
+const savedDrive = {
+  get() { const d = store.get("dm-drive", null); return d && Date.now() - d.at < RESUME_MAX_MS && loops.some((l) => l.id === d.id) ? d : null; },
+  for: (id) => { const d = savedDrive.get(); return d && d.id === id ? d : null; },
+  set: (d) => store.set("dm-drive", d),
+  clear: () => store.set("dm-drive", null),
+};
+const fmtClock = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const fmtDay = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
+const fmtAgo = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
+// Where you are, for "Nearest" (asked only when you pick that sort).
+let here = null; // { pos: [lng, lat], at }
 
 // ---------------------------------------------------------------- theme (whole app, maps included)
 const THEME_COLOR = { day: "#7a1f2b", night: "#110d0c" };
@@ -86,8 +115,10 @@ async function getRoute(loop) {
 const wholeTrip = (l) => (l.approachMin ?? 0) * 2 + l.loopMin;
 const isLoop = (l) => l.isLoop !== false;
 const kind = (l) => (isLoop(l) ? "Loop" : "One way");
+const twistyChip = (l) => (l.twisty ? `<span class="chip twisty" aria-label="Twistiness ${l.twisty} of 5" title="How twisty: ${l.twisty} of 5">Curves <i>${"●".repeat(l.twisty)}<s>${"●".repeat(5 - l.twisty)}</s></i></span>` : "");
+const drivenChip = (l) => (driveLog.driven(l.id) ? `<span class="chip done">✓ Driven ${fmtDay(driveLog.lastDone(l.id).at)}</span>` : "");
 function chipsHtml(l, extra = "") {
-  return `<span class="chip accent">${kind(l)} ${G.fmtDuration(l.loopMin)} · ${l.loopMi} mi</span>
+  return `<span class="chip accent">${kind(l)} ${G.fmtDuration(l.loopMin)} · ${l.loopMi} mi</span>${twistyChip(l)}${drivenChip(l)}
       ${l.approachMin != null ? `<span class="chip">${G.fmtDuration(l.approachMin)} to the start</span>
       <span class="chip">~${G.fmtDuration(wholeTrip(l))} whole trip</span>` : `<span class="chip">Drive to start not timed</span>`}
       ${l.source === "gpx" ? `<span class="chip">From GPX</span>` : ""}${extra}`;
@@ -113,9 +144,25 @@ async function route() {
   else if (currentView === "drive") await renderDrive(loop, opt === "sim");
   else renderList();
   scrollTo(0, currentView === "list" ? listScrollY : 0);
-}window.addEventListener("hashchange", route);
+}
+window.addEventListener("hashchange", route);
 const go = (hash) => { location.hash = hash; };
 const back = () => (history.length > 1 ? history.back() : go("#/"));
+
+// ---------------------------------------------------------------- "continue your drive" banner
+function resumeHtml() {
+  const d = savedDrive.get();
+  const l = d && loops.find((x) => x.id === d.id);
+  if (!l) return "";
+  return `<div class="resume" id="resume"><div class="txt"><b>Continue ${esc(l.name)}?</b><span>${G.fmtMiles(d.left)} left · paused ${fmtAgo(d.at)}</span></div>
+    <button class="btn primary" id="resumeGo">Continue</button><button class="x" id="resumeX" aria-label="Forget this drive">×</button></div>`;
+}
+function wireResume() {
+  const d = savedDrive.get();
+  if (!d || !$("#resume")) return;
+  $("#resumeGo").onclick = () => go(`#/drive/${d.id}`);
+  $("#resumeX").onclick = () => { savedDrive.clear(); $("#resume").remove(); };
+}
 
 // ---------------------------------------------------------------- list view
 function sliderLabel(v, kind) {
@@ -128,12 +175,16 @@ function renderList() {
   app.innerHTML = `
   <div class="page">
     <div class="bar"><h1>Drive mode</h1></div>
+    ${resumeHtml()}
     <p class="note">Every route skips tolls, and the loops skip highways.</p>
     <section class="filters">
       <label class="slider"><span class="row">Loop length <output id="loopOut"></output></span>
         <input id="loopMax" type="range" min="30" max="180" step="30" value="${settings.loopMax}" aria-label="Loop length"></label>
       <label class="slider"><span class="row">Drive to the start <output id="apprOut"></output></span>
         <input id="apprMax" type="range" min="30" max="180" step="30" value="${settings.approachMax}" aria-label="Drive to the start"></label>
+      <div class="sortrow"><span>Sort by</span><span class="seg" id="sort">
+        ${[["trip", "Trip time"], ["twisty", "Curviest"], ["near", "Nearest"]].map(([v, t]) => `<button data-v="${v}" aria-pressed="${settings.sort === v}">${t}</button>`).join("")}</span></div>
+      <label class="check"><input type="checkbox" id="hideDriven" ${settings.hideDriven ? "checked" : ""}> Hide loops I've driven</label>
     </section>
     <p class="count" id="count"></p>
     <div class="cards" id="cards"></div>
@@ -150,15 +201,49 @@ function renderList() {
     settings.loopMax = +loopIn.value; settings.approachMax = +apprIn.value;
     $("#loopOut").textContent = sliderLabel(settings.loopMax, "loop");
     $("#apprOut").textContent = sliderLabel(settings.approachMax, "approach");
+    const away = (l) => (here ? G.haversine(here.pos, l.start) : 0);
+    const bySort = {
+      trip: (a, b) => wholeTrip(a) - wholeTrip(b),
+      twisty: (a, b) => (b.twisty ?? 0) - (a.twisty ?? 0) || wholeTrip(a) - wholeTrip(b),
+      near: (a, b) => away(a) - away(b),
+    };
+    const sort = settings.sort === "near" && !here ? "trip" : settings.sort;
     const fits = loops
       .filter((l) => (settings.loopMax >= 180 || l.loopMin <= settings.loopMax) && (l.approachMin ?? 0) <= (settings.approachMax >= 180 ? 185 : settings.approachMax))
-      .sort((a, b) => wholeTrip(a) - wholeTrip(b) || a.order - b.order);
-    $("#count").textContent = `${fits.length} of ${loops.length} loops · sorted by whole-trip time`;
-    $("#cards").innerHTML = fits.length ? fits.map(card).join("") : `<div class="empty">Nothing fits those limits. Slide one of them up.</div>`;
+      .filter((l) => !settings.hideDriven || !driveLog.driven(l.id))
+      .sort((a, b) => bySort[sort](a, b) || a.order - b.order);
+    const how = { trip: "sorted by whole-trip time", twisty: "curviest first", near: "nearest to you first" }[sort];
+    $("#count").textContent = listMsg || `${fits.length} of ${loops.length} loops · ${how}`;
+    $("#cards").innerHTML = fits.length
+      ? fits.map((l) => card(l, sort === "near" ? `<span class="chip">${Math.max(1, Math.round(away(l) / G.M_PER_MI))} mi away</span>` : "")).join("")
+      : `<div class="empty">${settings.hideDriven && loops.some((l) => driveLog.driven(l.id)) ? "Nothing left that fits. Untick “Hide loops I've driven” or slide a limit up." : "Nothing fits those limits. Slide one of them up."}</div>`;
   };
+  let listMsg = "";
+  const locate = () => {
+    if (here && Date.now() - here.at < 10 * 60000) return draw();
+    if (!("geolocation" in navigator)) { listMsg = "This browser can't share your location."; settings.sort = "trip"; return redraw(); }
+    listMsg = "Finding where you are…"; draw();
+    navigator.geolocation.getCurrentPosition(
+      (p) => { here = { pos: [p.coords.longitude, p.coords.latitude], at: Date.now() }; listMsg = ""; if (currentView === "list") draw(); },
+      (err) => {
+        listMsg = err.code === 1 ? "Location is off for this site, so loops can't be sorted by distance." : "Couldn't find your location. Try again in a moment.";
+        settings.sort = "trip"; if (currentView === "list") redraw();
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60000 }
+    );
+  };
+  const redraw = () => { $("#sort").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === settings.sort)); draw(); setTimeout(() => { listMsg = ""; }, 0); };
   loopIn.addEventListener("input", draw);
   apprIn.addEventListener("input", draw);
-  draw();
+  $("#hideDriven").addEventListener("change", (e) => { settings.hideDriven = e.target.checked; draw(); });
+  $("#sort").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    settings.sort = b.dataset.v; listMsg = "";
+    $("#sort").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    if (settings.sort === "near") locate(); else draw();
+  });
+  if (settings.sort === "near") locate(); else draw();
+  wireResume();
 
   $("#cards").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-act]");
@@ -177,12 +262,12 @@ function renderList() {
   }
 }
 
-function card(l) {
+function card(l, extra = "") {
   const text = roadsLine(l);
   return `<article class="card">
     <h2>${esc(l.name)}</h2>
     <div class="chips">
-      ${chipsHtml(l, l.routeBuilt ? "" : `<span class="chip warn">Route not built yet</span>`)}
+      ${chipsHtml(l, extra + (l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`))}
     </div>
     ${text ? `<p class="blurb">${esc(text)}</p>` : ""}
     <p class="starts">Starts in ${esc(l.startName)}</p>
@@ -257,19 +342,19 @@ function fitRoute(map, coords, pad = 40) {
 async function renderLoop(loop) {
   document.title = `${loop.name} · Drive mode`;
   const route = await getRoute(loop);
-  const spurs = route.spurs || [];
+  const notes = driverNotes(loop, route);
   const mapsName = settings.mapsApp === "apple" ? "Apple Maps" : "Google Maps";
   app.innerHTML = `
   <div class="page">
     <div class="bar"><button class="back" aria-label="Back" id="back">‹</button><h1 class="small">${esc(loop.name)}</h1></div>
+    ${resumeHtml()}
     <div class="chips" style="margin-top:8px">
       ${chipsHtml(loop, route.instructions?.length ? `<span class="chip">${route.instructions.length} spoken turns</span>` : "")}
     </div>
     <div class="mapbox" id="map"></div>
     <p class="caption">Gold dot = start${route.fallback ? " · dashed = rough shape" : ""}.</p>
-    ${route.fallback ? `<div class="notice"><b>Route not built yet.</b> This is a straight-line sketch between the waypoints, with no turn cues. Run <code>scripts/build_loops.py</code> to get the real roads and spoken turns.</div>` : ""}
-    ${loop.warnings?.length ? `<div class="notice"><b>From the last route build:</b><ul style="margin:6px 0 0;padding-left:18px">${loop.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-    ${spurs.length && !loop.warnings?.length ? `<div class="notice"><b>Heads up:</b> this loop drives ${spurs.map((s) => `~${(s.lengthM / G.M_PER_MI).toFixed(1)} mi`).join(" and ")} of road out and back${spurs.some((s) => s.nearVia) ? ` (near via point ${spurs.map((s) => s.nearVia).filter(Boolean).join(", ")})` : ""}. Moving that point onto the loop would fix it.</div>` : ""}
+    ${route.fallback ? `<div class="notice"><b>Directions aren't ready for this loop yet.</b> The dashed line shows its rough shape, and there are no spoken turns.</div>` : ""}
+    ${notes.length ? `<ul class="tips">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
     ${roadsLine(loop) ? `<p class="blurb" style="margin-top:12px">${esc(roadsLine(loop))}</p>` : ""}
     <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}</p>
     <div class="stack">
@@ -286,6 +371,10 @@ async function renderLoop(loop) {
       </div>
       <p class="small">GPX is for Kurviger or GPX Viewer. Preview drive plays the loop with simulated GPS so you can try the cues at home.</p>
     </div>
+    <div class="history" id="history"></div>
+    ${loop.warnings?.length ? `<details class="buildnotes"><summary>Route build notes</summary>
+      <p>For whoever edits the loops in <code>data/loops.json</code>. They don't affect driving.</p>
+      <ul>${loop.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></details>` : ""}
   </div>`;
 
   $("#back").onclick = back;
@@ -295,6 +384,16 @@ async function renderLoop(loop) {
   $("#exact").onclick = (e) => openExactRoute(loop, e.currentTarget);
   $("#gpx").onclick = () => saveGpx(loop, route);
   $("#offline").onclick = (e) => saveOffline(route, e.currentTarget);
+  wireResume();
+  const drawHistory = () => {
+    const done = driveLog.of(loop.id).filter((e) => e.done);
+    $("#history").innerHTML = done.length
+      ? `<span>✓ You drove this ${done.slice(0, 3).map((e) => fmtDay(e.at)).join(", ")}${done.length > 3 ? ` and ${done.length - 3} more` : ""}.</span><button class="linkbtn" id="unmark">Clear</button>`
+      : `<span>Not driven yet.</span><button class="linkbtn" id="mark">Mark as driven</button>`;
+    $("#mark")?.addEventListener("click", () => { driveLog.add(loop.id, true); drawHistory(); });
+    $("#unmark")?.addEventListener("click", () => { driveLog.clear(loop.id); drawHistory(); });
+  };
+  drawHistory();
 
   if (!window.maplibregl) { $("#map").innerHTML = `<p class="caption" style="padding:12px">Map library didn't load. Check your connection.</p>`; return; }
   const map = makeMap($("#map"), { center: loop.start, zoom: 9 });
@@ -303,6 +402,54 @@ async function renderLoop(loop) {
   addRouteLayers(map, loop, route);
   map.once("load", () => fitRoute(map, route.coords));
   fitRoute(map, route.coords);
+}
+
+// What's worth telling a driver before they set off, in plain words and miles.
+// The build's technical warnings stay in the collapsed "Route build notes" at the bottom.
+function driverNotes(loop, route) {
+  const notes = [];
+  const mi = (m) => Math.max(1, Math.round(m / G.M_PER_MI));
+  const repeat = G.repeatedMeters(route.spurs);
+  if (repeat >= G.M_PER_MI) notes.push(`About ${mi(repeat)} mi of this ${isLoop(loop) ? "loop" : "route"} is the same road out and back.`);
+  for (const w of loop.warnings || []) {
+    const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
+    if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);
+  }
+  notes.push(...fuelNotes(loop, route));
+  const sun = daylightNote(loop.start, (loop.approachMin ?? 0) + loop.loopMin, loop.approachMin != null ? "Leaving home now" : "Starting now");
+  if (sun) notes.unshift(sun);
+  return notes;
+}
+
+// Gas: only worth mentioning on longer loops, or when there's none close by.
+function fuelNotes(loop, route) {
+  if (!Array.isArray(route.fuel)) return []; // not looked up yet
+  const word = isLoop(loop) ? "loop" : "route";
+  const total = route.lengthM || G.cumulative(route.coords).at(-1);
+  const mi = (m) => Math.max(1, Math.round(m / G.M_PER_MI));
+  if (!route.fuel.length) return [`No gas stations close to this ${word}. Fill up before you start.`];
+  const stops = [];
+  for (const f of route.fuel) if (!stops.some((s) => s.place === (f.town || f.name))) stops.push({ place: f.town || f.name, atM: f.atM });
+  let gap = 0, after = null;
+  const marks = [{ atM: 0, place: null }, ...stops, { atM: total, place: null }];
+  for (let i = 1; i < marks.length; i++) if (marks[i].atM - marks[i - 1].atM > gap) { gap = marks[i].atM - marks[i - 1].atM; after = marks[i - 1].place; }
+  const out = [];
+  if (total >= 50 * G.M_PER_MI || gap >= 30 * G.M_PER_MI)
+    out.push(`Gas along the way: ${stops.slice(0, 4).map((s) => `${esc(s.place)} (mile ${Math.round(s.atM / G.M_PER_MI)})`).join(", ")}${stops.length > 4 ? ", and more" : ""}.`);
+  if (gap >= 30 * G.M_PER_MI) out.push(`Longest stretch without gas: about ${mi(gap)} mi${after ? ` after ${esc(after)}` : " from the start"}.`);
+  return out;
+}
+
+// Sunset heads-up: these are unlit country roads, often with deer.
+function daylightNote(at, finishInMin, leaving) {
+  const now = new Date();
+  if (G.isDark(now, ...at)) return "It's dark out. These are unlit country roads, so watch for deer.";
+  const { set } = G.sunTimes(now, ...at);
+  if (!set || set < now) return null;
+  const finish = new Date(now.getTime() + finishInMin * 60000);
+  if (finish > set) return `Sunset is at ${fmtClock(set)}. ${leaving}, you'd finish around ${fmtClock(finish)}, after dark.`;
+  if (set - finish < 45 * 60000) return `Sunset is at ${fmtClock(set)}. ${leaving}, you'd finish around ${fmtClock(finish)}, just before dark.`;
+  return null;
 }
 
 async function saveGpx(loop, route) {
@@ -424,16 +571,19 @@ async function renderDrive(loop, sim) {
   document.title = `Driving · ${loop.name}`;
   const route = await getRoute(loop);
   const nav = new LoopNavigator(route);
+  const resumable = sim ? null : savedDrive.for(loop.id);
+  const sunNow = daylightNote(loop.start, resumable ? (resumable.left / nav.total) * (nav.timeS / 60) : nav.timeS / 60, resumable ? "Continuing now" : "Starting now");
   app.innerHTML = `
   <div class="drive">
     <div class="mapfull" id="map"></div>
     <div class="banner quiet" id="banner">${LOOPICON}<div><div class="dist" id="bDist">${esc(loop.startName)}</div><div class="msg" id="bMsg">Waiting for GPS…</div></div></div>
+    <div class="gpswarn hidden" id="gpsWarn" role="status">Weak GPS signal: position may be off</div>
     <div class="hud">
       <div class="stats">
         <div><b id="sLeft">${(route.coords.length && G.fmtMiles(nav.total)) || "–"}</b><span>loop left</span></div>
         <div><b id="sTime">${G.fmtDuration(nav.timeS / 60)}</b><span>time left</span></div>
-        <div><b id="sSpeed">–</b><span>mph</span></div>
-        <div id="gpsBox"><b id="sGps">–</b><span>GPS ±ft</span></div>
+        <div id="speedBox"><b id="sSpeed">–</b><span>mph</span></div>
+        <div id="limitBox" class="limit hidden" aria-label="Speed limit"><small>LIMIT</small><b id="sLimit"></b><span>mph</span></div>
       </div>
       <div class="controls">
         <button class="btn" id="voice">${settings.voice ? "Voice on" : "Voice off"}</button>
@@ -446,12 +596,14 @@ async function renderDrive(loop, sim) {
       <h2>${esc(loop.name)}</h2>
       <p>${sim ? "Preview: simulated GPS drives the loop at 6× speed." : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
       ${route.fallback ? `<p><b>Rough shape only:</b> no turn cues until the route is built.</p>` : ""}
-      <button class="btn primary big" id="go">${sim ? "Start preview" : "Start"}</button>
+      ${!sim && sunNow ? `<p class="sun">${sunNow}</p>` : ""}
+      ${resumable ? `<button class="btn primary big" id="go">Continue · ${G.fmtMiles(resumable.left)} left</button>
+      <button class="btn" id="fresh">Start from the beginning</button>` : `<button class="btn primary big" id="go">${sim ? "Start preview" : "Start"}</button>`}
       <button class="btn" id="cancel">Back</button>
     </div></div>
   </div>`;
 
-  let lastRaw = null;
+  let lastRaw = null, savedAt = 0, overCount = 0;
   let map = null, me = null, meShown = false, follow = true, lastFix = null, lastHeading = 0, wasOff = false, finished = false;
   if (window.maplibregl) {
     map = makeMap($("#map"), { center: loop.start, zoom: 13, rotate: true });
@@ -470,7 +622,10 @@ async function renderDrive(loop, sim) {
   let endTimer = null;
   $("#end").onclick = (e) => {
     const b = e.currentTarget;
-    if (b.classList.contains("confirm")) return go(`#/loop/${loop.id}`);
+    if (b.classList.contains("confirm")) {
+      if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
+      return go(`#/loop/${loop.id}`);
+    }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
     clearTimeout(endTimer);
     endTimer = setTimeout(() => { b.classList.remove("confirm"); b.textContent = "End"; }, 3000);
@@ -479,11 +634,17 @@ async function renderDrive(loop, sim) {
 
   // Tell the CSS how tall the HUD is so map attribution sits above it, not under the buttons.
   const hud = $(".hud"), driveEl = $(".drive");
-  const ro = new ResizeObserver(() => driveEl.style.setProperty("--hud-h", `${hud.offsetHeight + (innerHeight - hud.getBoundingClientRect().bottom)}px`));
+  // …and how far down the banner reaches, so the weak-GPS note sits just under it however many lines it wraps to.
+  const bannerEl = $("#banner");
+  const ro = new ResizeObserver(() => {
+    driveEl.style.setProperty("--hud-h", `${hud.offsetHeight + (innerHeight - hud.getBoundingClientRect().bottom)}px`);
+    driveEl.style.setProperty("--banner-bottom", `${bannerEl.getBoundingClientRect().bottom}px`);
+  });
   ro.observe(hud);
+  ro.observe(bannerEl);
   cleanup.push(() => ro.disconnect());
   $("#voice").onclick = (e) => { settings.voice = !settings.voice; e.currentTarget.textContent = settings.voice ? "Voice on" : "Voice off"; if (!settings.voice) speechSynthesis?.cancel(); };
-  $("#recenter").onclick = (e) => { follow = true; e.currentTarget.classList.add("hidden"); if (lastFix) camera(lastFix.pos, lastHeading, lastFix.speed); };
+  $("#recenter").onclick = (e) => { follow = true; e.currentTarget.classList.add("hidden"); if (glide.shown) flyTo(glide.shown); };
 
   // Screen wake lock (re-acquired when the page becomes visible again).
   let lock = null;
@@ -492,11 +653,59 @@ async function renderDrive(loop, sim) {
   document.addEventListener("visibilitychange", onVis);
   cleanup.push(() => { document.removeEventListener("visibilitychange", onVis); lock?.release?.().catch(() => {}); speechSynthesis?.cancel?.(); });
 
-  function camera(pos, heading, speed) {
+  // ---- Smooth following. GPS gives about one fix a second; instead of jumping the arrow there,
+  // glide it (and the camera with it) from where it's drawn now to the new fix, every animation frame.
+  // On the loop it slides along the route itself, so it follows curves instead of cutting corners.
+  const zoomFor = (speed) => (speed == null ? 15 : speed > 22 ? 13.6 : speed > 12 ? 14.4 : 15.2);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const turn = (a, b) => ((b - a + 540) % 360) - 180; // shortest signed turn a -> b
+  const glide = { from: null, to: null, shown: null, t0: 0, dur: 1000, lastAt: 0, raf: 0, flyUntil: 0, doneAt: 0, drawDone: false };
+  const view = (st) => ({ center: st.pos, bearing: st.heading, zoom: st.zoom, pitch: 50, padding: { top: map.getContainer().clientHeight * 0.38 } });
+  function flyTo(st) { // big moves (first fix, recenter, GPS jump): one eased camera move, then resume gliding
     if (!map || !follow) return;
-    const z = speed == null ? 15 : speed > 22 ? 13.6 : speed > 12 ? 14.4 : 15.2;
-    map.easeTo({ center: pos, bearing: heading, pitch: 50, zoom: z, padding: { top: map.getContainer().clientHeight * 0.38 }, duration: sim ? 900 : 950, easing: (t) => t });
+    glide.flyUntil = performance.now() + 900;
+    map.easeTo({ ...view(st), duration: 900 });
   }
+  function glideTo(target) {
+    const now = performance.now();
+    const gap = glide.lastAt ? now - glide.lastAt : 1000;
+    glide.lastAt = now;
+    const jump = !glide.shown || G.haversine(glide.shown.pos, target.pos) > 400 || gap > 5000;
+    if (jump) {
+      glide.from = glide.to = glide.shown = target;
+      me.setLngLat(target.pos).setRotation(target.heading);
+      flyTo(target);
+      return;
+    }
+    glide.from = glide.shown;
+    glide.to = target;
+    glide.t0 = now;
+    glide.dur = Math.min(1600, Math.max(300, gap)); // match the real fix rate, so it never stalls or races
+    if (!glide.raf) glide.raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    const { from, to } = glide;
+    const k = Math.min(1, (now - glide.t0) / glide.dur);
+    let pos;
+    const ahead = from.along != null && to.along != null ? to.along - from.along : null;
+    if (ahead != null && ahead >= 0 && ahead < 3000) pos = G.pointAt(nav.coords, nav.cum, lerp(from.along, to.along, k));
+    else pos = [lerp(from.pos[0], to.pos[0], k), lerp(from.pos[1], to.pos[1], k)];
+    const st = {
+      pos, along: ahead != null ? lerp(from.along, to.along, k) : to.along,
+      heading: (from.heading + turn(from.heading, to.heading) * k + 360) % 360,
+      zoom: lerp(from.zoom, to.zoom, k),
+    };
+    glide.shown = st;
+    me.setLngLat(st.pos).setRotation(st.heading);
+    if (follow && now > glide.flyUntil) map.jumpTo(view(st));
+    // Keep the grey "driven" line's tip on the arrow, ~10 times a second (cheap enough on a phone).
+    if (glide.drawDone && st.along != null && now - glide.doneAt > 100) {
+      glide.doneAt = now;
+      setLine(map, "done", nav.coords.slice(0, nav._segIndexAt(st.along) + 1).concat([st.pos]));
+    }
+    glide.raf = k < 1 ? requestAnimationFrame(frame) : 0;
+  }
+  cleanup.push(() => cancelAnimationFrame(glide.raf));
 
   function onFix(fix) {
     const s = nav.update(fix);
@@ -511,16 +720,30 @@ async function renderDrive(loop, sim) {
     lastHeading = heading;
     lastFix = { pos, speed: fix.speed };
 
-    if (me && map) { me.setLngLat(pos).setRotation(heading); if (!meShown) { me.addTo(map); meShown = true; } }
-    camera(pos, heading, fix.speed);
-    if (map && s.locked && s.onLine) setLine(map, "done", nav.coords.slice(0, nav._segIndexAt(s.along) + 1).concat([s.snapped || pos]));
+    if (me && map) {
+      if (!meShown) { me.addTo(map); meShown = true; }
+      glide.drawDone = s.locked && s.onLine;
+      glideTo({ pos, heading, zoom: zoomFor(fix.speed), along: s.onLine && pos === s.snapped ? s.along : null });
+    }
     if (map) setLine(map, "rejoin", s.offRoute && s.rejoin ? [raw, s.rejoin.point] : []);
 
     $("#sLeft").textContent = G.fmtMiles(s.remaining);
     $("#sTime").textContent = G.fmtDuration(s.remainingS / 60);
-    $("#sSpeed").textContent = fix.speed != null ? Math.round(fix.speed * 2.23694) : "–";
-    $("#sGps").textContent = fix.accuracy != null ? Math.round(fix.accuracy * G.FT_PER_M) : "–";
-    $("#gpsBox").classList.toggle("gps-bad", (fix.accuracy ?? 0) > 50);
+    const mph = fix.speed != null ? Math.round(fix.speed * 2.23694) : null;
+    $("#sSpeed").textContent = mph ?? "–";
+    // Posted limit for this stretch, and a quiet visual nudge when you've been 5+ over it for a few seconds.
+    const limit = s.onLine ? G.limitAt(route.limits, s.along) : null;
+    $("#limitBox").classList.toggle("hidden", limit == null);
+    if (limit != null) $("#sLimit").textContent = limit;
+    if (limit == null || mph == null || mph <= limit + 2) overCount = 0; // back under (with a little slack so it doesn't flicker)
+    else if (mph >= limit + 5) overCount++;
+    const over = overCount >= 3;
+    $("#speedBox").classList.toggle("over", over);
+    $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
+    if (!sim && s.locked && !s.done && Date.now() - savedAt > 5000) {
+      savedAt = Date.now();
+      savedDrive.set({ id: loop.id, along: nav.along, maxAlong: nav.maxAlong, left: s.remaining, at: savedAt });
+    }
 
     const banner = $("#banner");
     const set = (cls, icon, dist, msg) => {
@@ -531,6 +754,7 @@ async function renderDrive(loop, sim) {
 
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
+      if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); }
       if (!finished) { finished = true; speak(isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
       set("done", FLAG, isLoop(loop) ? "Loop complete" : "Route complete", isLoop(loop) ? `Back in ${loop.startName}` : "You've arrived");
       return;
@@ -559,9 +783,12 @@ async function renderDrive(loop, sim) {
 
   const dirWord = (b) => ({ N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" }[G.compass(b)]);
 
-  $("#go").onclick = () => {
+  $("#fresh")?.addEventListener("click", () => { savedDrive.clear(); start(false); });
+  $("#go").onclick = () => start(!!resumable);
+  function start(resume) {
+    if (resume) nav.restore(resumable); else nav.reset();
     $("#startOv").classList.add("hidden");
-    speak(sim ? "Preview started." : `Drive mode on. ${route.fallback ? "This loop has no turn cues yet." : "Follow the loop."}`); // first speech must come from a tap on iOS
+    speak(sim ? "Preview started." : resume ? `Welcome back. ${G.spokenDistance(resumable.left)} to go.` : `Drive mode on. ${route.fallback ? "This loop has no turn cues yet." : "Follow the loop."}`); // first speech must come from a tap on iOS
     wake();
     follow = true;
     if (sim) return startSim();
@@ -577,7 +804,7 @@ async function renderDrive(loop, sim) {
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
     );
     cleanup.push(() => navigator.geolocation.clearWatch(id));
-  };
+  }
 
   function startSim() {
     const cum = G.cumulative(route.coords);
