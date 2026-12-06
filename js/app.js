@@ -582,7 +582,8 @@ async function renderDrive(loop, sim) {
       <div class="stats">
         <div><b id="sLeft">${(route.coords.length && G.fmtMiles(nav.total)) || "–"}</b><span>loop left</span></div>
         <div><b id="sTime">${G.fmtDuration(nav.timeS / 60)}</b><span>time left</span></div>
-        <div><b id="sSpeed">–</b><span>mph</span></div>
+        <div id="speedBox"><b id="sSpeed">–</b><span>mph</span></div>
+        <div id="limitBox" class="limit hidden" aria-label="Speed limit"><span class="sign"><small>SPEED<br>LIMIT</small><b id="sLimit"></b></span></div>
       </div>
       <div class="controls">
         <button class="btn" id="voice">${settings.voice ? "Voice on" : "Voice off"}</button>
@@ -602,7 +603,7 @@ async function renderDrive(loop, sim) {
     </div></div>
   </div>`;
 
-  let lastRaw = null, savedAt = 0;
+  let lastRaw = null, savedAt = 0, overCount = 0;
   let map = null, me = null, meShown = false, follow = true, lastFix = null, lastHeading = 0, wasOff = false, finished = false;
   if (window.maplibregl) {
     map = makeMap($("#map"), { center: loop.start, zoom: 13, rotate: true });
@@ -728,7 +729,17 @@ async function renderDrive(loop, sim) {
 
     $("#sLeft").textContent = G.fmtMiles(s.remaining);
     $("#sTime").textContent = G.fmtDuration(s.remainingS / 60);
-    $("#sSpeed").textContent = fix.speed != null ? Math.round(fix.speed * 2.23694) : "–";
+    const mph = fix.speed != null ? Math.round(fix.speed * 2.23694) : null;
+    $("#sSpeed").textContent = mph ?? "–";
+    // Posted limit for this stretch, and a quiet visual nudge when you've been 5+ over it for a few seconds.
+    const limit = s.onLine ? G.limitAt(route.limits, s.along) : null;
+    $("#limitBox").classList.toggle("hidden", limit == null);
+    if (limit != null) $("#sLimit").textContent = limit;
+    if (limit == null || mph == null || mph <= limit + 2) overCount = 0; // back under (with a little slack so it doesn't flicker)
+    else if (mph >= limit + 5) overCount++;
+    const over = overCount >= 3;
+    $("#speedBox").classList.toggle("over", over);
+    $("#limitBox").classList.toggle("over", over);
     $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
     if (!sim && s.locked && !s.done && Date.now() - savedAt > 5000) {
       savedAt = Date.now();

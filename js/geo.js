@@ -224,3 +224,16 @@ export function sunTimes(date, lng, lat) {
   }
   return { rise, set };
 }
+
+// Posted speed limit (mph) at `along` metres, from the build's [[startM, endM, mph], ...] list; null if unknown.
+export function limitAt(limits, along) {
+  if (!limits?.length || along == null) return null;
+  let lo = 0, hi = limits.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, [a, b, mph] = limits[mid];
+    if (along < a) hi = mid - 1;
+    else if (along > b) lo = mid + 1;
+    else return mph;
+  }
+  return null;
+}

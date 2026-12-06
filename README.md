@@ -84,6 +84,7 @@ Try it at home first with **Preview drive** (simulated GPS at 6× speed). It pla
 - **Sunset heads-up** when you'd finish after dark, or when it's already dark.
 - **Drive history**: finishing a loop marks it driven (or tap *Mark as driven*); *Hide loops I've driven* shows what's left. Stored on this phone only.
 - **Continue a drive**: if the phone closes the app mid-loop, reopen it within 12 hours and tap *Continue* to pick up where you were. Tapping *End* twice forgets it.
+- **Speed limit sign** on the drive screen, next to your speed, from TomTom's map data (saved when routes are built, so it can be missing or out of date). If you stay 5+ mph over for a few seconds, your speed turns red and the sign gets a red ring. It's visual only: no sounds.
 
 ## Other buttons
 
