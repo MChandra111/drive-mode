@@ -21,7 +21,7 @@
      33.349
     ]
    ],
-   "approachMin": 22,
+   "approachMin": 23,
    "loopMin": 67,
    "loopMi": 36,
    "blurb": "",
@@ -40,7 +40,8 @@
    "buildKey": "605cc1994c50",
    "warnings": [],
    "twisty": 4,
-   "stops": []
+   "stops": [],
+   "approachKey": 2
   },
   {
    "id": "loop-rr-north",
@@ -87,7 +88,8 @@
    "stops": [
     "Ray Roberts Lake State Park",
     "Ray Roberts Lake"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-glenrose-short",
@@ -112,7 +114,7 @@
      32.149
     ]
    ],
-   "approachMin": 108,
+   "approachMin": 95,
    "loopMin": 46,
    "loopMi": 32,
    "blurb": "",
@@ -135,7 +137,8 @@
    "twisty": 4,
    "stops": [
     "Dinosaur Valley State Park"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-preston",
@@ -160,7 +163,7 @@
      33.759
     ]
    ],
-   "approachMin": 56,
+   "approachMin": 53,
    "loopMin": 93,
    "loopMi": 47,
    "blurb": "",
@@ -191,7 +194,8 @@
    ],
    "keepOutAndBack": [
     1
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-arbuckles",
@@ -245,7 +249,8 @@
     "a viewpoint",
     "Lake of the Arbuckles",
     "Chickasaw National Recreation Area"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-palo-pinto",
@@ -270,7 +275,7 @@
      32.868
     ]
    ],
-   "approachMin": 106,
+   "approachMin": 96,
    "loopMin": 94,
    "loopMi": 78,
    "blurb": "",
@@ -295,7 +300,8 @@
     "Costello Lake",
     "Possum Kingdom Fish Hatchery",
     "Possum Kingdom Lake"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-paluxy",
@@ -328,7 +334,7 @@
      32.0571
     ]
    ],
-   "approachMin": 108,
+   "approachMin": 88,
    "loopMin": 106,
    "loopMi": 78,
    "blurb": "",
@@ -352,7 +358,8 @@
    "stops": [
     "Comanche Creek Reservoir",
     "Lake Granbury"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-ray-roberts",
@@ -381,7 +388,7 @@
      33.3043
     ]
    ],
-   "approachMin": 22,
+   "approachMin": 23,
    "loopMin": 112,
    "loopMi": 75,
    "blurb": "",
@@ -403,7 +410,8 @@
    "stops": [
     "Ray Roberts Lake",
     "Ray Roberts Lake State Park"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-cross-timbers",
@@ -447,7 +455,8 @@
    "buildKey": "13f17bd55dc6",
    "warnings": [],
    "twisty": 1,
-   "stops": []
+   "stops": [],
+   "approachKey": 2
   },
   {
    "id": "loop-beavers-bend",
@@ -476,7 +485,7 @@
      34.364
     ]
    ],
-   "approachMin": 155,
+   "approachMin": 151,
    "loopMin": 93,
    "loopMi": 60,
    "blurb": "",
@@ -504,7 +513,8 @@
     "Broken Bow Lake Spillway Overlook",
     "Hochatown State Park",
     "Broken Bow Lake"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-thurber",
@@ -533,7 +543,7 @@
      32.7676
     ]
    ],
-   "approachMin": 106,
+   "approachMin": 96,
    "loopMin": 97,
    "loopMi": 78,
    "blurb": "",
@@ -556,7 +566,8 @@
     "Le Wallen Lake Number 1",
     "Thurber Lake",
     "Costello Lake"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-texoma",
@@ -601,11 +612,15 @@
    "routeBuilt": true,
    "builtAt": "2026-12-06T20:22:18+00:00",
    "buildKey": "0d1cb8f10514",
-   "approachMin": 56,
+   "approachMin": 53,
    "warnings": [
     "uses ~1.8 km of highway",
     "drives ~6.7 km out and back (via #2), kept: you asked to keep it"
-   ]
+   ],
+   "stops": [
+    "Lake Texoma"
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-talimena",
@@ -630,7 +645,7 @@
      34.6387
     ]
    ],
-   "approachMin": 170,
+   "approachMin": 162,
    "loopMin": 138,
    "loopMi": 113,
    "blurb": "",
@@ -655,7 +670,8 @@
     "Upper Kiamichi River Wilderness",
     "Queen Wilhelmina State Park",
     "Ouachita National Forest"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-eisenhower",
@@ -701,7 +717,7 @@
    "routeBuilt": true,
    "builtAt": "2026-12-06T15:21:17+00:00",
    "buildKey": "92bf6f2f4bfb",
-   "approachMin": 55,
+   "approachMin": 53,
    "warnings": [
     "drives ~3.0 km out and back (via #2), kept: you asked to keep it"
    ],
@@ -714,7 +730,8 @@
     "Eisenhower Yacht Club",
     "Buttonbush Scenic Point",
     "Lake Texoma"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-red-river",
@@ -764,7 +781,8 @@
    "warnings": [],
    "stops": [
     "Hubert H Moss Lake"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-kingston",
@@ -828,7 +846,8 @@
    "stops": [
     "Lake Texoma State Park",
     "Lake Texoma"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "loop-isle-du-bois",
@@ -878,7 +897,7 @@
    "routeBuilt": true,
    "builtAt": "2026-12-06T15:24:20+00:00",
    "buildKey": "3cc7afe3428a",
-   "approachMin": 36,
+   "approachMin": 37,
    "warnings": [
     "drives ~3.8 km out and back (via #1), kept: you asked to keep it",
     "drives ~4.0 km out and back (via #2), kept: you asked to keep it"
@@ -887,7 +906,8 @@
     "Ray Roberts Lake State Park",
     "Ray Roberts Lake",
     "Corral"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "stretch-fm455",
@@ -919,7 +939,7 @@
      33.3628
     ]
    ],
-   "approachMin": 21,
+   "approachMin": 23,
    "loopMin": 26,
    "loopMi": 17,
    "blurb": "FM 455 winds east out of Celina through Weston, the curviest stretch of road near home.",
@@ -931,10 +951,11 @@
    "builtAt": "2026-12-06T04:52:24+00:00",
    "buildKey": "bb04d0d2cb99",
    "backMin": 27,
-   "approachEndMin": 30,
+   "approachEndMin": 28,
    "qualifies": true,
    "warnings": [],
-   "stops": []
+   "stops": [],
+   "approachKey": 2
   },
   {
    "id": "stretch-preston",
@@ -962,7 +983,7 @@
      33.8433
     ]
    ],
-   "approachMin": 52,
+   "approachMin": 53,
    "loopMin": 16,
    "loopMi": 11,
    "blurb": "TX 289 (Preston Bend Rd) runs up the wooded Preston Peninsula into Lake Texoma.",
@@ -984,7 +1005,8 @@
    "stops": [
     "Lake Texoma",
     "Lighthouse Marina"
-   ]
+   ],
+   "approachKey": 2
   },
   {
    "id": "stretch-cr343",
@@ -1023,13 +1045,14 @@
    ],
    "routeBuilt": true,
    "builtAt": "2026-12-06T16:06:45+00:00",
-   "approachMin": 66,
+   "approachMin": 65,
    "backMin": 25,
-   "approachEndMin": 76,
+   "approachEndMin": 74,
    "qualifies": true,
    "warnings": [],
    "buildKey": "0aaf1e55b151",
-   "stops": []
+   "stops": [],
+   "approachKey": 2
   },
   {
    "id": "loop-fm697",
@@ -1080,9 +1103,9 @@
    ],
    "blurb": "FM 697 east of Sherman, a motorcycle-forum favourite and discovery's #15 road, reached round the west side of Sherman on FM 1417, then wooded Smith Oak, Bethany, Mayes and Dripping Springs roads back to Denison.",
    "routeBuilt": true,
-   "twisty": 4,
-   "loopMin": 84,
-   "loopMi": 44,
+   "twisty": 3,
+   "loopMin": 86,
+   "loopMi": 49,
    "roads": [
     "TX-91",
     "FM-120",
@@ -1090,13 +1113,17 @@
     "W Crawford St",
     "Preston Rd",
     "TX-691",
-    "N Loy Lake Rd",
-    "N Sam Rayburn Fwy"
+    "FM-1417",
+    "TX-11"
    ],
-   "builtAt": "2026-12-06T21:20:30+00:00",
-   "buildKey": "a63c999b30ae",
-   "approachMin": 56,
-   "warnings": []
+   "builtAt": "2026-12-06T21:40:42+00:00",
+   "buildKey": "8e587c488dfd",
+   "approachMin": 53,
+   "warnings": [],
+   "stops": [
+    "Eisenhower Brithplace State Historic Site"
+   ],
+   "approachKey": 2
   }
  ]
 }
