@@ -9,15 +9,16 @@
 **How to use this file:** read it at the start of any session on route quality, discovery or ratings. Before the session ends, add a dated entry to the log at the bottom and update "Where we are".
 
 ## Where we are
-- Phase 0 done. **Phase 1 (road discovery) built:** `scripts/discover_roads.py` (PR open; check it's merged before building on it). Run it by hand:
-  `python scripts/discover_roads.py --bbox=-98.0,32.75,-96.5,34.0 [--for stretches]` → `discovery/<name>.html` (map), `.geojson`, `.txt` (ranked list). Output and the Overpass/terrain cache (`.cache/discover/`) are gitignored.
+- Phase 0 done. **Phase 1 (road discovery) built:** `scripts/discover_roads.py` (PR 11, merged). Run it by hand:
+  `python scripts/discover_roads.py --bbox=-98.0,32.75,-96.5,34.0 [--for stretches]` → `discovery/<name>.html` (map), `.geojson`, `.txt` (ranked list). Output and the Overpass/terrain/tree-cover cache (`.cache/discover/`) are gitignored.
+- **Wooded now uses real tree cover** (ESA WorldCover 10 m, read straight from its Cloud-Optimised GeoTIFFs on AWS; PR open). On the test box the median section is 6% wooded, 12% of sections are 50%+, Park Road 20 is 84%, open Denton County farm roads (FM 1385, FM 428) 6–9%.
 - Next: **Phase 2, ratings capture** (`data/ratings.json`), and/or hand-build loops and stretches from the top discovered sections.
-- Known gaps in Phase 1: OSM woods are sparse in North Texas (almost every section scores 0% wooded, even where there are trees), so the wooded preference barely acts yet; a tree-cover dataset (NLCD / ESA WorldCover) would fix it. Hills come from AWS Terrain Tiles (SRTM, ~32 m pixels), so road cuts and small rises are smoothed. Some lakeside and park drives in town (Lake Worth, White Rock Lake, the Speedway's Victory Circle) still rank in the top 40. Many Texas county roads are tagged `highway=residential` in OSM and are dropped by the residential rule.
+- Known gaps in Phase 1: with trees counted, wooded lakeside drives in Fort Worth (Heron Dr and Comanche Trail at Lake Worth, Ridgmar Blvd) climb into the top 40; the town penalty doesn't catch them. Hills come from AWS Terrain Tiles (SRTM, ~32 m pixels), so road cuts and small rises are smoothed. Some lakeside and park drives in town (Lake Worth, White Rock Lake, the Speedway's Victory Circle) still rank in the top 40. Many Texas county roads are tagged `highway=residential` in OSM and are dropped by the residential rule.
 
 ### Phase 1 ranking (hand-set, `scripts/discover_roads.py`)
 `score = curve × (1 + 0.6·wooded + 0.6·hills) ÷ 2^(maze + town)`; for `--for stretches` the hills weight is 1.2.
 - curve = 0.6 × min(deg/mi ÷ 80, 1.5) × min(miles ÷ 2, 1) + 0.4 × min(longest curvy run ÷ 2 mi, 1). Bend per mile is the builder's sequenced measure; short sections count less.
-- wooded = share of 50 m samples inside OSM `landuse=forest` / `natural=wood`. hills = min(climb + descent ft/mi ÷ 200, 1); flat North Texas is ~40, Eisenhower's Park Road 20 ~235.
+- wooded = share of 50 m samples with trees alongside: at least 30% of the land within 30 m (a 7×7-pixel square of ESA WorldCover 2021, class 10 "tree cover") is trees, so a belt of trees on one side counts. Only the 1024-px COG tiles the roads cross are fetched (HTTP range reads, ~70 kB each; ~300 tiles, about a minute, for the test box), cached in `.cache/discover/worldcover/`. If WorldCover can't be reached (or `--no-trees`), it falls back to the share inside OSM `landuse=forest` / `natural=wood`. hills = min(climb + descent ft/mi ÷ 200, 1); flat North Texas is ~40, Eisenhower's Park Road 20 ~235.
 - maze = (residential side streets per mile − 2) ÷ 4, at least 0. town = (road junctions in the 3×3 km around the road − 20) ÷ 20, at least 0 (country roads 0–6, Legacy Dr 30–70).
 - Dropped: unpaved, private, unnamed, freeway frontage/access roads; residential and service streets aren't fetched.
 
@@ -67,7 +68,7 @@ Search for loops that chain high-scoring sections with the shortest connectors, 
 - Turns per mile from route instructions (high = maze); stop signs/lights (OSM `highway=stop`, `traffic_signals`)
 - Road class (`highway=*`), speed limit, lanes, surface
 - Town vs countryside (TomTom URBAN sections; OSM `landuse=residential`)
-- **Wooded:** share of the road through forest (OSM `landuse=forest`, `natural=wood`; tree cover datasets later). Owner preference, weight it from the start
+- **Wooded:** share of the road with trees alongside (ESA WorldCover 10 m; OSM `landuse=forest`, `natural=wood` as a fallback). NLCD tree canopy % (US only, 30 m) is an option if 10 m land cover proves too coarse a yes/no. Owner preference, weight it from the start
 - **Hills/mountains:** elevation change and grade along the road (needs a DEM source, e.g. SRTM or USGS 3DEP tiles). Owner preference, weight it from the start; until elevation data exists, proximity to OSM `natural=ridge`/`peak` or named hills is a rough stand-in
 - Distance to water, parks, viewpoints (Overpass, already used for scenery)
 
@@ -77,6 +78,7 @@ Search for loops that chain high-scoring sections with the shortest connectors, 
 - How to show it in the app: "Curvy for 7 of 20 mi" and curvy sections drawn in a different colour were proposed; not built yet.
 
 ## Log
+- **2026-12-06:** Wooded from real tree cover. OSM woods gave 0% almost everywhere in North Texas. Now `discover_roads.py` reads ESA WorldCover 2021 (10 m, free, public S3) directly: a minimal standard-library GeoTIFF reader (tiled, Deflate, 8-bit; tested on synthetic COGs) range-reads only the tiles the roads cross. Chose it over NLCD (served through WMS/large downloads, needs a GeoTIFF library or rendered colours) and over tile services (Terrascope WMTS reset the connection). Test box: 298 tiles, ~1 min first time. Wooded spread: 39% of sections 0%, median 6%, top decile 55%+. Park Road 20 100% / 84% across its sections, Preston Bend Rd 98%, Isle du Bois park road 87%, CR 343 in the Cross Timbers 53%; FM 1385 6%, US 380 7%, FM 455 13%. Top 10 now: East/West Lake Dr (Lake Weatherford), PR 20, Heron Dr (Lake Worth), CR 317, CR 435, Comanche Trail, CR 408, Cooks Corner Rd, CR 343, East Lake Dr. The Lake Worth streets are a town-penalty gap, noted above.
 - **2026-12-05:** Phase 1 built: `scripts/discover_roads.py`. First run on the area the existing loops cover (`--bbox=-98.0,32.75,-96.5,34.0`, 30 tiles, ~1 h to fetch the first time): 92k OSM ways → 6,413 named sections of 0.5 mi or more. Before the maze and town penalties the top 10 was half subdivision and city drives (Heron Dr, Comanche Trail, Saint James Dr, DFW's Rental Car Dr); with them, the top 40 is mostly rural: CR 435 and CR 408 near the Red River, Park Road 20 (Eisenhower SP), Texoma Park Rd, FM 697, FM 1830, FM 455, FM 545, Fruitland Rd, Isle du Bois park road. Known loop roads (FM 455, FM 1830) show up, which suggests the measure works. Overpass: only overpass-api.de (slow, ~40 s queue) and the maps.mail.ru mirror worked; private.coffee and kumi returned errors.
 - **2026-12-05:** Owner asked that the model prefer wooded and mountain/hill roads where possible; added as a standing preference and two features. Hilliness gets extra weight for stretches, since a hill is fun both up and down.
 - **2026-12-05:** Project set up. Owner chose to train the model on their own section ratings, hand-tuning first, fitted model once there's enough data. Curves rating already tightened (sequenced bends; Lucas & Parker removed as mostly straight). Argyle flagged: miles 8–10 are subdivision streets that score as curvy.

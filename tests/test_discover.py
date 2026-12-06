@@ -55,6 +55,59 @@ def png(width, height, pixels, ctype=2, filt=0):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+def cog(pixel, w=256, h=256, tile=128, x0=-97.13, y0=33.51, d=1e-4, predictor=1, bo="<", drop=()):
+    """A tiled, Deflate-compressed, 8-bit GeoTIFF like ESA WorldCover's, with pixel(col, row) as
+    each value. Tiles listed in `drop` are left out (offset and size 0), as a sparse COG does."""
+    across, down = -(-w // tile), -(-h // tile)
+    blobs = []
+    for k in range(across * down):
+        if k in drop:
+            blobs.append(b"")
+            continue
+        tr, tc = divmod(k, across)
+        rows = []
+        for r in range(tile):
+            row = bytearray(pixel(tc * tile + c, tr * tile + r) for c in range(tile))
+            if predictor == 2:
+                row = bytearray([row[0]] + [(row[i] - row[i - 1]) & 255 for i in range(1, tile)])
+            rows.append(bytes(row))
+        blobs.append(zlib.compress(b"".join(rows)))
+    n = across * down
+    entries = [(256, 3, 1, w), (257, 3, 1, h), (258, 3, 1, 8), (259, 3, 1, 8), (277, 3, 1, 1),
+               (317, 3, 1, predictor), (322, 3, 1, tile), (323, 3, 1, tile), (324, 4, n, None),
+               (325, 4, n, None), (33550, 12, 3, None), (33922, 12, 6, None)]
+    ifd_size = 2 + 12 * len(entries) + 4
+    extra_at = 8 + ifd_size
+    counts = [len(b) for b in blobs]
+    scale = struct.pack(bo + "3d", d, d, 0)
+    tie = struct.pack(bo + "6d", 0, 0, 0, x0, y0, 0)
+    data_at = extra_at + 8 * n + len(scale) + len(tie)
+    offsets, pos = [], data_at
+    for b in blobs:
+        offsets.append(pos if b else 0)
+        pos += len(b)
+    arrays = {324: struct.pack(f"{bo}{n}I", *offsets), 325: struct.pack(f"{bo}{n}I", *counts),
+              33550: scale, 33922: tie}
+    ifd, extra = struct.pack(bo + "H", len(entries)), b""
+    for tag, typ, cnt, val in entries:
+        if val is None:
+            ifd += struct.pack(bo + "HHII", tag, typ, cnt, extra_at + len(extra))
+            extra += arrays[tag]
+        else:
+            ifd += struct.pack(bo + "HHIHH", tag, typ, cnt, val, 0)
+    ifd += struct.pack(bo + "I", 0)
+    return (b"II" if bo == "<" else b"MM") + struct.pack(bo + "HI", 42, 8) + ifd + extra + b"".join(blobs)
+
+
+def ranged(blob, log):
+    """A fake fetch_bytes serving byte ranges of one file, recording each request."""
+    def fetch(url, byte_range=None):
+        log.append((url, byte_range))
+        a, z = byte_range
+        return blob[a:z + 1]
+    return fetch
+
+
 class Splitting(unittest.TestCase):
     def test_t_junction_makes_three_sections(self):
         # A main road east-west with a side road meeting it in the middle (node 3).
@@ -223,6 +276,76 @@ class Terrain(unittest.TestCase):
         ts = D.tiles((-97.3, 33.1, -96.9, 33.4))
         self.assertEqual(ts[0], (-97.5, 33.0, -97.25, 33.25))
         self.assertEqual(len(ts), 6)
+
+
+class TreeCoverTests(unittest.TestCase):
+    """ESA WorldCover tree cover, read from a synthetic Cloud-Optimised GeoTIFF. Pixels are
+    1e-4 deg (~9-11 m); west of START's longitude is forest (class 10), east is cropland (40)."""
+    LNG = START[0]
+
+    def pixel(self, c, r):
+        return 10 if -97.13 + (c + 0.5) * 1e-4 < self.LNG else 40
+
+    def test_file_names(self):
+        self.assertEqual(D.worldcover_name(-97.1, 33.5), "N33W099")
+        self.assertEqual(D.worldcover_name(-96.0, 32.9), "N30W096")
+        self.assertEqual(D.worldcover_name(2.5, -0.5), "S03E000")
+
+    def test_tiff_index_reads_tags_past_the_head(self):
+        blob = cog(self.pixel)
+        reads = []
+        info = D.tiff_index(blob[:40], lambda off, n: reads.append(off) or blob[off:off + n])
+        self.assertEqual((info["w"], info["h"], info["tw"], info["th"]), (256, 256, 128, 128))
+        self.assertEqual((info["x0"], info["y0"], info["dx"]), (-97.13, 33.51, 1e-4))
+        self.assertEqual(len(info["offsets"]), 4)
+        self.assertTrue(reads)
+        big = D.tiff_index(cog(self.pixel, bo=">"))
+        self.assertEqual(big["counts"], info["counts"])
+
+    def test_decode_tile_with_predictor_and_missing_tile(self):
+        for pred in (1, 2):
+            blob = cog(lambda c, r: (c * 7 + r) % 256, predictor=pred, drop=(3,))
+            info = D.tiff_index(blob)
+            k = 1  # top-right tile: columns 128-255
+            t = D.decode_tiff_tile(blob[info["offsets"][k]:info["offsets"][k] + info["counts"][k]], info)
+            self.assertEqual(t[5 * 128 + 9], ((128 + 9) * 7 + 5) % 256)
+            self.assertEqual(D.decode_tiff_tile(b"", info), bytes(128 * 128))
+
+    def test_share_and_road_through_half_woods(self):
+        blob, log = cog(self.pixel), []
+        with tempfile.TemporaryDirectory() as d:
+            tc = D.TreeCover(fetch=ranged(blob, log), cache=d)
+            self.assertEqual(tc.share(*xy(-300, 0)), 1.0)
+            self.assertEqual(tc.share(*xy(300, 0)), 0.0)
+            self.assertAlmostEqual(tc.share(*xy(0, 0)), 0.5, delta=0.15)  # on the edge of the woods
+            road = [xy(x, 0) for x in range(-1000, 1001, 100)]
+            self.assertAlmostEqual(D.tree_cover_share(road, tc), 0.5, delta=0.06)
+            self.assertTrue(all("N33W099" in u for u, _ in log))
+            sec = D.score_section({"coords": road, "nodes": []}, trees=tc)
+            self.assertAlmostEqual(sec["wooded"], 0.5, delta=0.06)
+
+    def test_tiles_are_cached_and_only_needed_ones_fetched(self):
+        blob, log = cog(self.pixel), []
+        road = [xy(x, 0) for x in range(-300, 301, 50)]  # crosses the top two tiles only
+        with tempfile.TemporaryDirectory() as d:
+            tc = D.TreeCover(fetch=ranged(blob, log), cache=d, log=lambda *a: None)
+            need = tc.tiles_for(road)
+            tc.prefetch(road)
+            tile_reads = [r for _, r in log if r[0] > 0]
+            self.assertEqual(len(tile_reads), len(need))
+            self.assertLess(len(need), 4)
+            log.clear()
+            again = D.TreeCover(fetch=ranged(blob, log), cache=d)
+            again.prefetch(road)
+            D.tree_cover_share(road, again)
+            self.assertEqual(log, [])  # index and tiles came from the disk cache
+
+    def test_no_data_is_ignored(self):
+        blob = cog(lambda c, r: 0 if c < 128 else 10)
+        with tempfile.TemporaryDirectory() as d:
+            tc = D.TreeCover(fetch=ranged(blob, []), cache=d)
+            self.assertIsNone(tc.share(-97.13 + 20e-4, 33.505))
+            self.assertEqual(tc.share(-97.13 + 200e-4, 33.505), 1.0)
 
 
 if __name__ == "__main__":
