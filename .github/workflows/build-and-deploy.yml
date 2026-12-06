@@ -30,6 +30,8 @@ jobs:
       build_failed: ${{ steps.build.outcome == 'failure' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }} # the branch as it is now, with any routes an earlier queued run committed
 
       - uses: actions/setup-python@v6
         with:
@@ -63,7 +65,13 @@ jobs:
             echo "No data changes."
           else
             git commit -m "Build routes [skip ci]"
-            git push
+            # Something may have been merged while this ran: put the built data on top of it.
+            if git pull --rebase origin "$GITHUB_REF_NAME"; then
+              git push
+            else
+              git rebase --abort
+              echo "::warning::Built data conflicts with a change merged during the build, so it wasn't saved. The run for that change rebuilds it."
+            fi
           fi
 
       - name: Collect the site files
