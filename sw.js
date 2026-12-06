@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION when you change app files so phones pick up the update.
-const VERSION = "dm-shell-v15";
+const VERSION = "dm-shell-v16";
 const TILES = "dm-tiles"; // shared with js/app.js "Save map for offline"
 const SHELL = [
   "./",
@@ -9,6 +9,7 @@ const SHELL = [
   "js/geo.js",
   "js/nav.js",
   "js/ratings.js",
+  "js/pick.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/apple-touch-icon.png",
