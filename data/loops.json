@@ -1252,6 +1252,304 @@
    "approachMin": 96,
    "approachKey": 2,
    "warnings": []
+  },
+  {
+   "id": "loop-melissa",
+   "order": 106,
+   "name": "Melissa, Westminster & New Hope",
+   "startName": "Melissa (FM 545 at FM 2933)",
+   "start": [
+    -96.5465,
+    33.2832
+   ],
+   "via": [
+    [
+     -96.52668,
+     33.32005
+    ],
+    [
+     -96.52236,
+     33.335
+    ],
+    [
+     -96.53847,
+     33.36237
+    ],
+    [
+     -96.51921,
+     33.36403
+    ],
+    [
+     -96.50938,
+     33.36854
+    ],
+    [
+     -96.4957,
+     33.36769
+    ],
+    [
+     -96.48362,
+     33.2947
+    ],
+    [
+     -96.49897,
+     33.29543
+    ],
+    [
+     -96.50584,
+     33.29116
+    ],
+    [
+     -96.52688,
+     33.29059
+    ],
+    [
+     -96.51974,
+     33.27673
+    ],
+    [
+     -96.48962,
+     33.2497
+    ],
+    [
+     -96.50387,
+     33.24594
+    ],
+    [
+     -96.5164,
+     33.23221
+    ],
+    [
+     -96.54567,
+     33.22806
+    ],
+    [
+     -96.57395,
+     33.20777
+    ],
+    [
+     -96.58267,
+     33.22605
+    ],
+    [
+     -96.56852,
+     33.24223
+    ],
+    [
+     -96.56306,
+     33.25729
+    ],
+    [
+     -96.54773,
+     33.2689
+    ]
+   ],
+   "blurb": "Collin County farm roads east of Melissa: CR 419 and FM 2862 toward Westminster, the bends of FM 545 (East Melissa Rd), CR 413, FM 1827 through New Hope, then FM 2933 back north.",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-lake-weatherford",
+   "order": 107,
+   "name": "Lake Weatherford",
+   "startName": "Hudson Oaks (I-20 at Ranch House Rd)",
+   "start": [
+    -97.63237,
+    32.7357
+   ],
+   "via": [
+    [
+     -97.65104,
+     32.76536
+    ],
+    [
+     -97.68667,
+     32.77162
+    ],
+    [
+     -97.69573,
+     32.77841
+    ],
+    [
+     -97.69637,
+     32.78868
+    ],
+    [
+     -97.703,
+     32.79494
+    ],
+    [
+     -97.7037,
+     32.80374
+    ],
+    [
+     -97.68678,
+     32.78672
+    ],
+    [
+     -97.63931,
+     32.78875
+    ],
+    [
+     -97.5979,
+     32.78545
+    ]
+   ],
+   "blurb": "A short lake loop: East Lake Dr and West Lake Dr around Lake Weatherford, then White Settlement Rd east, back down FM 3325.",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-upper-denton",
+   "order": 108,
+   "name": "Upper Denton & Old Springtown",
+   "startName": "Weatherford (North Bend Rd)",
+   "start": [
+    -97.767,
+    32.78723
+   ],
+   "via": [
+    [
+     -97.73519,
+     32.80874
+    ],
+    [
+     -97.70147,
+     32.84617
+    ],
+    [
+     -97.70652,
+     32.88676
+    ],
+    [
+     -97.67834,
+     32.91129
+    ],
+    [
+     -97.59418,
+     32.8718
+    ],
+    [
+     -97.59671,
+     32.84537
+    ],
+    [
+     -97.6183,
+     32.85468
+    ],
+    [
+     -97.63997,
+     32.85983
+    ],
+    [
+     -97.65399,
+     32.85878
+    ],
+    [
+     -97.65937,
+     32.83588
+    ]
+   ],
+   "blurb": "North of Weatherford: Upper Denton Rd and Old Springtown Rd through the Parker County hills, east to Church Rd, back on Wright Ln and Tucker Dr, home on FM 730.",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-agnes",
+   "order": 109,
+   "name": "Agnes & Salt Creek",
+   "startName": "Peaster (Erwin Rd)",
+   "start": [
+    -97.8061,
+    32.9598
+   ],
+   "via": [
+    [
+     -97.79475,
+     32.95921
+    ],
+    [
+     -97.78883,
+     32.97946
+    ],
+    [
+     -97.7781,
+     33.01155
+    ],
+    [
+     -97.7592,
+     33.03949
+    ],
+    [
+     -97.759,
+     33.06382
+    ],
+    [
+     -97.78769,
+     33.06027
+    ],
+    [
+     -97.7964,
+     33.06294
+    ],
+    [
+     -97.7965,
+     33.05779
+    ],
+    [
+     -97.80309,
+     33.03982
+    ],
+    [
+     -97.7989,
+     33.03011
+    ]
+   ],
+   "blurb": "Quiet county roads on the Parker–Wise line: Old Agnes Rd and CR 3672 north through Agnes, Salt Creek Rd and Saltcreek Rd, back south through the woods.",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-garner-millsap",
+   "order": 110,
+   "name": "Old Garner & Old Millsap",
+   "startName": "Weatherford (west, Old Garner Rd)",
+   "start": [
+    -97.83166,
+    32.77171
+   ],
+   "via": [
+    [
+     -97.84751,
+     32.78299
+    ],
+    [
+     -97.89066,
+     32.80941
+    ],
+    [
+     -97.91491,
+     32.81765
+    ],
+    [
+     -97.9706,
+     32.8343
+    ],
+    [
+     -97.95189,
+     32.75689
+    ],
+    [
+     -97.93318,
+     32.76829
+    ],
+    [
+     -97.9069,
+     32.77241
+    ],
+    [
+     -97.88487,
+     32.77533
+    ]
+   ],
+   "blurb": "West of Weatherford: Old Garner Rd out to Garner, county roads down to Millsap, then the curves of Old Millsap Rd back to town.",
+   "routeBuilt": false
   }
  ]
 }

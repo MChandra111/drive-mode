@@ -29,8 +29,12 @@ A one-off check (2026-12-06): roads that motorcycle route sites and ride guides 
 
 - **TX 91 over Denison Dam**: #536; liked for the views. `loop-texoma` already uses it.
 - **FM 730 / TX 101** (Bridgeport, LBJ Grasslands): 0.40 / 0.00; "a mix of straights and curves". The Bridgeport loop was dropped in the audit.
-- **FM 677 / 373 / 922** (Forestburg–Saint Jo–Muenster): 0.4–0.6. A possible drive.
+- **FM 677 / 373 / 922** (Forestburg–Saint Jo–Muenster): 0.4–0.6. Checked 2026-12-06: mostly already driven by `loop-red-river`, `loop-cross-timbers` and `stretch-cr343`, so not built.
 
 ## Far (trip drives)
 
 Twisted Sisters (RR 335/336/337) and the rest of the Hill Country, the Wichita Mountains, the Pig Trail (AR 23).
+
+## Built from the discovery ranking (2026-12-06)
+
+Top-ranked sections no drive used yet, grouped into five loops: `loop-melissa` (FM 545 #9, FM 2862 #45, CR 419 #86, CR 413 #58, FM 1827 #124/#131, FM 2933 #160), `loop-lake-weatherford` (#7, #17, #29, #57, #75), `loop-upper-denton` (#38, #84, #44, #20, #62), `loop-agnes` (#22, #74, #59, #76) and `loop-garner-millsap` (#68, #80). Orr Rd / FM 546 / Enloe (#12, #130, #107) left out: they only connect back as out-and-backs.
