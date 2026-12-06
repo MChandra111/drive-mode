@@ -25,11 +25,26 @@
      33.1003
     ]
    ],
-   "approachMin": 29,
-   "loopMin": 44,
-   "loopMi": 24,
+   "approachMin": 26,
+   "loopMin": 43,
+   "loopMi": 22,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-1378",
+    "FM-2551",
+    "FM-2514",
+    "Church Ln",
+    "E Parker Rd",
+    "FM-3286",
+    "Farm to Market 3286"
+   ],
+   "builtAt": "2026-12-06T01:27:34+00:00",
+   "buildKey": "16ef6b398792",
+   "warnings": [
+    "drives ~0.2 km out and back (via #1); move that point onto the loop",
+    "drives ~6.0 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-rr-dam",
@@ -50,11 +65,28 @@
      33.3043
     ]
    ],
-   "approachMin": 41,
+   "approachMin": 37,
    "loopMin": 50,
    "loopMi": 37,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "W Main St",
+    "TX-387",
+    "US-377 S",
+    "FM-455",
+    "I-35 Bus S",
+    "Elm St",
+    "I-35 Bus N",
+    "Running Bear Rd"
+   ],
+   "builtAt": "2026-12-06T01:27:35+00:00",
+   "buildKey": "18d6692a28b2",
+   "warnings": [
+    "drives ~3.2 km out and back (near 33.36813,-96.96434); move that point onto the loop",
+    "drives ~5.0 km out and back (near 33.37347,-97.12706); move that point onto the loop",
+    "drives ~5.0 km out and back (via #1); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-argyle",
@@ -79,11 +111,29 @@
      33.0735
     ]
    ],
-   "approachMin": 56,
+   "approachMin": 52,
    "loopMin": 52,
-   "loopMi": 20,
+   "loopMi": 22,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "US-377 N",
+    "Country Club Rd",
+    "David Fort Rd",
+    "FM-1830",
+    "E Hickory Hill Rd",
+    "Post Oak Rd",
+    "Summit Dr",
+    "Knollridge Dr"
+   ],
+   "builtAt": "2026-12-06T01:27:36+00:00",
+   "buildKey": "d64fe690ae74",
+   "warnings": [
+    "drives ~0.2 km out and back (near 33.12189,-97.18511); move that point onto the loop",
+    "drives ~0.3 km out and back (via #1); move that point onto the loop",
+    "drives ~0.9 km out and back (via #1); move that point onto the loop",
+    "drives ~1.1 km out and back (via #2); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-celina-weston",
@@ -104,11 +154,31 @@
      33.349
     ]
    ],
-   "approachMin": 24,
-   "loopMin": 60,
-   "loopMi": 33,
+   "approachMin": 22,
+   "loopMin": 59,
+   "loopMi": 35,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-455",
+    "FM-543",
+    "Short St",
+    "Chicken St",
+    "FM-2862",
+    "W 4th St",
+    "TX-5",
+    "W Pecan St"
+   ],
+   "builtAt": "2026-12-06T01:27:37+00:00",
+   "buildKey": "a4cfe3b54dea",
+   "warnings": [
+    "drives ~13.2 km out and back (via #1); move that point onto the loop",
+    "drives ~10.1 km out and back (near 33.3455,-96.59065); move that point onto the loop",
+    "drives ~0.4 km out and back (near 33.34553,-96.585); move that point onto the loop",
+    "drives ~0.1 km out and back (near 33.34507,-96.57914); move that point onto the loop",
+    "drives ~0.2 km out and back (via #2); move that point onto the loop",
+    "drives ~0.2 km out and back (via #2); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-rr-north",
@@ -133,11 +203,26 @@
      33.3632
     ]
    ],
-   "approachMin": 41,
-   "loopMin": 66,
-   "loopMi": 47,
+   "approachMin": 37,
+   "loopMin": 64,
+   "loopMi": 48,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "W Main St",
+    "TX-387",
+    "US-377 N",
+    "S Donation St",
+    "FM-121",
+    "N Lamar St",
+    "FM-922",
+    "FM-1307"
+   ],
+   "builtAt": "2026-12-06T01:27:38+00:00",
+   "buildKey": "3a438b52eb85",
+   "warnings": [
+    "drives ~0.3 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-glenrose-short",
@@ -162,11 +247,30 @@
      32.149
     ]
    ],
-   "approachMin": 131,
-   "loopMin": 70,
-   "loopMi": 41,
+   "approachMin": 114,
+   "loopMin": 67,
+   "loopMi": 40,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-205",
+    "Park Road 59",
+    "FM-51",
+    "County Road 1006",
+    "US-67 S",
+    "Parish Road 746",
+    "US-67 N",
+    "County Road 1005"
+   ],
+   "builtAt": "2026-12-06T01:27:39+00:00",
+   "buildKey": "406baf7720e0",
+   "warnings": [
+    "drives ~7.2 km out and back (via #1); move that point onto the loop",
+    "drives ~0.9 km out and back (via #1); move that point onto the loop",
+    "drives ~5.5 km out and back (near 32.24244,-97.86583); move that point onto the loop",
+    "drives ~3.0 km out and back (via #2); move that point onto the loop",
+    "drives ~6.2 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-lavon",
@@ -191,11 +295,27 @@
      33.1801
     ]
    ],
-   "approachMin": 29,
-   "loopMin": 82,
-   "loopMi": 49,
+   "approachMin": 26,
+   "loopMin": 70,
+   "loopMi": 44,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-1378",
+    "FM-2514",
+    "FM-3412",
+    "TX-78",
+    "Lake Rd",
+    "Moore Ln",
+    "Forder Ct",
+    "Main St"
+   ],
+   "builtAt": "2026-12-06T01:27:40+00:00",
+   "buildKey": "ab49b0c16b1a",
+   "warnings": [
+    "drives ~0.7 km out and back (via #2); move that point onto the loop",
+    "drives ~0.7 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-preston",
@@ -220,11 +340,29 @@
      33.759
     ]
    ],
-   "approachMin": 57,
-   "loopMin": 86,
-   "loopMi": 43,
+   "approachMin": 56,
+   "loopMin": 76,
+   "loopMi": 41,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "W Main St",
+    "TX-91",
+    "FM-1310",
+    "Park Rd-20",
+    "Eisenhower Rd",
+    "FM-84",
+    "FM-406",
+    "TX-289"
+   ],
+   "builtAt": "2026-12-06T01:27:41+00:00",
+   "buildKey": "e45fd227a0df",
+   "warnings": [
+    "drives ~1.3 km out and back (near 33.75584,-96.55048); move that point onto the loop",
+    "drives ~0.5 km out and back (near 33.75986,-96.55061); move that point onto the loop",
+    "drives ~1.1 km out and back (via #1); move that point onto the loop",
+    "drives ~11.8 km out and back (via #2); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-arbuckles",
@@ -249,11 +387,28 @@
      34.5076
     ]
    ],
-   "approachMin": 117,
-   "loopMin": 94,
-   "loopMi": 48,
+   "approachMin": 113,
+   "loopMin": 76,
+   "loopMi": 39,
    "blurb": "US 77 past Turner Falls, 77D down to Dougherty, OK-7 to Sulphur, back on OK-110.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "S 2nd St",
+    "US-77 S",
+    "US-77 N",
+    "OK-77D",
+    "S 3rd Ave",
+    "B St",
+    "S 4th Ave",
+    "OK-110"
+   ],
+   "builtAt": "2026-12-06T01:27:42+00:00",
+   "buildKey": "e5ad6db64a0e",
+   "warnings": [
+    "drives ~3.5 km out and back (via #1); move that point onto the loop",
+    "drives ~2.0 km out and back (via #3); move that point onto the loop",
+    "drives ~1.1 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-palo-pinto",
@@ -278,11 +433,28 @@
      32.868
     ]
    ],
-   "approachMin": 125,
-   "loopMin": 94,
-   "loopMi": 69,
+   "approachMin": 113,
+   "loopMin": 82,
+   "loopMi": 68,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "SE 1st Ave",
+    "US-180 W",
+    "W Bankhead Hwy",
+    "Oak St",
+    "S 5th Ave",
+    "US-180 E",
+    "FM-4",
+    "TX-254"
+   ],
+   "builtAt": "2026-12-06T01:27:43+00:00",
+   "buildKey": "1cb005c95d6e",
+   "warnings": [
+    "drives ~3.0 km out and back (near 32.80359,-98.15906); move that point onto the loop",
+    "drives ~2.5 km out and back (via #2); move that point onto the loop",
+    "drives ~19.9 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-bridgeport",
@@ -311,11 +483,27 @@
      33.2101
     ]
    ],
-   "approachMin": 70,
-   "loopMin": 96,
-   "loopMi": 66,
+   "approachMin": 66,
+   "loopMin": 81,
+   "loopMi": 55,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "US-380 Bus W",
+    "US-287 Bus N",
+    "Private Road 2201",
+    "County Road 2195",
+    "US-81 N",
+    "FM-1655",
+    "FM-1810",
+    "TX-101"
+   ],
+   "builtAt": "2026-12-06T01:27:44+00:00",
+   "buildKey": "9c57c9bd7ac0",
+   "warnings": [
+    "drives ~5.5 km out and back (via #3); move that point onto the loop",
+    "drives ~0.7 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-paluxy",
@@ -340,11 +528,27 @@
      32.0571
     ]
    ],
-   "approachMin": 120,
-   "loopMin": 104,
-   "loopMi": 80,
+   "approachMin": 106,
+   "loopMin": 87,
+   "loopMi": 70,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-51",
+    "Paluxy Hwy",
+    "FM-56",
+    "FM-205",
+    "TX-144",
+    "W Texas St",
+    "Van Zandt Rd"
+   ],
+   "builtAt": "2026-12-06T01:27:45+00:00",
+   "buildKey": "1cfa48b74702",
+   "warnings": [
+    "drives ~0.6 km out and back (near 32.43715,-97.79436); move that point onto the loop",
+    "drives ~0.7 km out and back (via #1); move that point onto the loop",
+    "drives ~20.1 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-ray-roberts",
@@ -373,11 +577,28 @@
      33.3043
     ]
    ],
-   "approachMin": 24,
-   "loopMin": 112,
+   "approachMin": 22,
+   "loopMin": 107,
    "loopMi": 77,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-455",
+    "FM-543",
+    "Short St",
+    "Chicken St",
+    "N Oklahoma Dr",
+    "E Liberty St",
+    "S Harrison St",
+    "S Jefferson St"
+   ],
+   "builtAt": "2026-12-06T01:27:46+00:00",
+   "buildKey": "5532f3e096bc",
+   "warnings": [
+    "drives ~13.4 km out and back (via #1); move that point onto the loop",
+    "drives ~1.6 km out and back (near 33.32483,-96.80147); move that point onto the loop",
+    "drives ~9.9 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-cross-timbers",
@@ -402,11 +623,30 @@
      33.5004
     ]
    ],
-   "approachMin": 69,
-   "loopMin": 120,
-   "loopMi": 77,
+   "approachMin": 65,
+   "loopMin": 96,
+   "loopMi": 76,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "FM-51",
+    "FM-1630",
+    "FM-373",
+    "W 4th St",
+    "N Elm St",
+    "FM-677",
+    "FM-455",
+    "Perryman Cemetery"
+   ],
+   "builtAt": "2026-12-06T01:27:47+00:00",
+   "buildKey": "ea45d345f273",
+   "warnings": [
+    "drives ~1.8 km out and back (near 33.62435,-97.15067); move that point onto the loop",
+    "drives ~3.6 km out and back (near 33.60394,-97.17744); move that point onto the loop",
+    "drives ~8.6 km out and back (via #1); move that point onto the loop",
+    "drives ~2.8 km out and back (via #2); move that point onto the loop",
+    "drives ~1.0 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-beavers-bend",
@@ -431,11 +671,29 @@
      34.364
     ]
    ],
-   "approachMin": 161,
-   "loopMin": 134,
+   "approachMin": 155,
+   "loopMin": 127,
    "loopMi": 85,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "US-259 N",
+    "Stevens Gap Rd",
+    "Greenling Rd",
+    "Halibut Bay Rd",
+    "Chinook Rd",
+    "51300",
+    "310",
+    "Eagle Fork Rd"
+   ],
+   "builtAt": "2026-12-06T01:27:48+00:00",
+   "buildKey": "44a925c01be8",
+   "warnings": [
+    "drives ~16.1 km out and back (via #1); move that point onto the loop",
+    "drives ~11.0 km out and back (near 34.24835,-94.78202); move that point onto the loop",
+    "drives ~11.6 km out and back (near 34.34211,-94.81855); move that point onto the loop",
+    "drives ~22.1 km out and back (via #2); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-thurber",
@@ -464,11 +722,26 @@
      32.7676
     ]
    ],
-   "approachMin": 125,
-   "loopMin": 135,
-   "loopMi": 92,
+   "approachMin": 113,
+   "loopMin": 109,
+   "loopMi": 79,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "SE 1st Ave",
+    "SE 2nd St",
+    "US-281 S",
+    "Interstate 20",
+    "S Bosley Rd",
+    "N Bosley Rd",
+    "FM-2201",
+    "FM-4"
+   ],
+   "builtAt": "2026-12-06T01:27:49+00:00",
+   "buildKey": "4c8cb7eccb29",
+   "warnings": [
+    "drives ~0.2 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-texoma",
@@ -497,11 +770,27 @@
      33.759
     ]
    ],
-   "approachMin": 60,
-   "loopMin": 159,
-   "loopMi": 100,
+   "approachMin": 56,
+   "loopMin": 135,
+   "loopMi": 104,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "E Hall St",
+    "US-377 Bus N",
+    "TX-56",
+    "FM-901",
+    "US-377 N",
+    "Stewart Rd",
+    "OK-32",
+    "US-70 W"
+   ],
+   "builtAt": "2026-12-06T01:27:50+00:00",
+   "buildKey": "553be9ed9234",
+   "warnings": [
+    "drives ~6.1 km out and back (near 33.6403,-96.84931); move that point onto the loop",
+    "drives ~4.8 km out and back (via #3); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-talimena",
@@ -526,11 +815,26 @@
      34.6387
     ]
    ],
-   "approachMin": 172,
-   "loopMin": 165,
-   "loopMi": 115,
+   "approachMin": 170,
+   "loopMin": 143,
+   "loopMi": 113,
    "blurb": "",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "roads": [
+    "US-271 N",
+    "4th St",
+    "OK-1",
+    "Queen Wihelmina State Park",
+    "AR-88",
+    "Church Ave",
+    "Dequeen St",
+    "Magnolia Ave"
+   ],
+   "builtAt": "2026-12-06T01:27:51+00:00",
+   "buildKey": "2e5d7a59f74b",
+   "warnings": [
+    "drives ~0.2 km out and back (via #1); move that point onto the loop"
+   ]
   }
  ]
 }
