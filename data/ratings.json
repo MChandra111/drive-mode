@@ -1,0 +1,5 @@
+{
+ "version": 1,
+ "note": "Section ratings, the curve-taste model's training data (docs/taste-model.md). Written by scripts/ratings.py; see its docstring and the schema in docs/taste-model.md.",
+ "ratings": []
+}
