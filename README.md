@@ -35,7 +35,7 @@ If git asks you to sign in, the easiest route is `brew install gh && gh auth log
 2. Repo **Settings → Secrets and variables → Actions → New repository secret**:
    - `TOMTOM_KEY` = your TomTom key (required for routes)
    - `DRIVE_MODE_HOME` = `-96.7970,32.7767` (optional: times the drive from home to each start; secrets stay private even though the repo is public)
-3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 18 loops (~75 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
+3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 18 loops (~75–150 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
 
 Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your time limits) are in the Action's log and under **Route build notes** at the bottom of each loop's page (collapsed, so drivers aren't bothered). Drivers only see a short note when it matters to them, such as "About 14 mi of this loop is the same road out and back" or toll roads on the route.
 
@@ -54,9 +54,9 @@ export TOMTOM_KEY=your_key
 python3 scripts/build_loops.py --pending --home "-96.7970,32.7767"
 git add data gpx-inbox && git commit -m "Build routes" && git push
 ```
-`--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 3 requests each (route, no-repeat route, gas stations), GPX routes 2–4, +1 with home.
+`--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 3–9 requests each (route, no-repeat route, gas stations, up to 6 U-turn fixes), GPX routes 2–4, +1 with home.
 
-The script avoids **out-and-back stretches** on waypoint loops where it can: it asks TomTom for the route as-is and again with "don't reuse roads", and keeps the second unless it's more than 25% slower. Whatever repeats remain are listed as warnings. They usually come from via points that all sit on one road, or one placed on a dead end. Move that via point onto a different road in `data/loops.json` and push; only that loop rebuilds.
+The script avoids **out-and-back stretches** on waypoint loops where it can: it asks TomTom for the route as-is and again with "don't reuse roads", and keeps the second unless it's more than 25% slower. Then the **no U-turn rule**: wherever the route turns around (TomTom's own "make a U-turn" steps, or any spot where the line doubles back on itself), the script works out which stop caused it. A stop just up a dead end (within 1.5 km) is moved back to the junction before it; the start and finish move at most 600 m, since drivers are sent to the start pin. A stop at the end of a long out-and-back is dropped, but only if the loop keeps at least 60% of its drive time and a via point remains. It reroutes up to 3 times and keeps a change only when it has fewer U-turns. Your `data/loops.json` is never edited; only the built route changes. Whatever repeats remain are listed as warnings. They usually come from via points that all sit on one road, or one placed on a dead end. Move that via point onto a different road in `data/loops.json` and push; only that loop rebuilds.
 
 ### Adding or editing a waypoint loop
 Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a `start`, 2 to 4 `via` points along the good roads, and a `blurb`. Then push.
