@@ -1071,7 +1071,24 @@
     ]
    ],
    "blurb": "FM 697 east of Sherman, a motorcycle-forum favourite and discovery's #15 road, then wooded Smith Oak, Bethany, Mayes and Dripping Springs roads back to Denison.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "loopMin": 84,
+   "loopMi": 44,
+   "roads": [
+    "TX-91",
+    "FM-120",
+    "Harvey Ln",
+    "W Crawford St",
+    "Preston Rd",
+    "TX-691",
+    "N Loy Lake Rd",
+    "N Sam Rayburn Fwy"
+   ],
+   "builtAt": "2026-12-06T21:20:30+00:00",
+   "buildKey": "a63c999b30ae",
+   "approachMin": 56,
+   "warnings": []
   }
  ]
 }
