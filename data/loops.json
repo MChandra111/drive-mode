@@ -44,7 +44,8 @@
    "warnings": [
     "drives ~0.2 km out and back (via #1); move that point onto the loop",
     "drives ~6.0 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 3
   },
   {
    "id": "loop-rr-dam",
@@ -86,7 +87,8 @@
     "drives ~3.2 km out and back (near 33.36813,-96.96434); move that point onto the loop",
     "drives ~5.0 km out and back (near 33.37347,-97.12706); move that point onto the loop",
     "drives ~5.0 km out and back (via #1); move that point onto the loop"
-   ]
+   ],
+   "twisty": 2
   },
   {
    "id": "loop-argyle",
@@ -133,7 +135,8 @@
     "drives ~0.3 km out and back (via #1); move that point onto the loop",
     "drives ~0.9 km out and back (via #1); move that point onto the loop",
     "drives ~1.1 km out and back (via #2); move that point onto the loop"
-   ]
+   ],
+   "twisty": 3
   },
   {
    "id": "loop-celina-weston",
@@ -178,7 +181,8 @@
     "drives ~0.1 km out and back (near 33.34507,-96.57914); move that point onto the loop",
     "drives ~0.2 km out and back (via #2); move that point onto the loop",
     "drives ~0.2 km out and back (via #2); move that point onto the loop"
-   ]
+   ],
+   "twisty": 5
   },
   {
    "id": "loop-rr-north",
@@ -222,7 +226,8 @@
    "buildKey": "3a438b52eb85",
    "warnings": [
     "drives ~0.3 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 1
   },
   {
    "id": "loop-glenrose-short",
@@ -270,7 +275,8 @@
     "drives ~5.5 km out and back (near 32.24244,-97.86583); move that point onto the loop",
     "drives ~3.0 km out and back (via #2); move that point onto the loop",
     "drives ~6.2 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 5
   },
   {
    "id": "loop-lavon",
@@ -315,7 +321,8 @@
    "warnings": [
     "drives ~0.7 km out and back (via #2); move that point onto the loop",
     "drives ~0.7 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 3
   },
   {
    "id": "loop-preston",
@@ -362,7 +369,8 @@
     "drives ~0.5 km out and back (near 33.75986,-96.55061); move that point onto the loop",
     "drives ~1.1 km out and back (via #1); move that point onto the loop",
     "drives ~11.8 km out and back (via #2); move that point onto the loop"
-   ]
+   ],
+   "twisty": 4
   },
   {
    "id": "loop-arbuckles",
@@ -408,7 +416,8 @@
     "drives ~3.5 km out and back (via #1); move that point onto the loop",
     "drives ~2.0 km out and back (via #3); move that point onto the loop",
     "drives ~1.1 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 5
   },
   {
    "id": "loop-palo-pinto",
@@ -454,7 +463,8 @@
     "drives ~3.0 km out and back (near 32.80359,-98.15906); move that point onto the loop",
     "drives ~2.5 km out and back (via #2); move that point onto the loop",
     "drives ~19.9 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 2
   },
   {
    "id": "loop-bridgeport",
@@ -503,7 +513,8 @@
    "warnings": [
     "drives ~5.5 km out and back (via #3); move that point onto the loop",
     "drives ~0.7 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 2
   },
   {
    "id": "loop-paluxy",
@@ -548,7 +559,8 @@
     "drives ~0.6 km out and back (near 32.43715,-97.79436); move that point onto the loop",
     "drives ~0.7 km out and back (via #1); move that point onto the loop",
     "drives ~20.1 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 2
   },
   {
    "id": "loop-ray-roberts",
@@ -598,7 +610,8 @@
     "drives ~13.4 km out and back (via #1); move that point onto the loop",
     "drives ~1.6 km out and back (near 33.32483,-96.80147); move that point onto the loop",
     "drives ~9.9 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 3
   },
   {
    "id": "loop-cross-timbers",
@@ -646,7 +659,8 @@
     "drives ~8.6 km out and back (via #1); move that point onto the loop",
     "drives ~2.8 km out and back (via #2); move that point onto the loop",
     "drives ~1.0 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 1
   },
   {
    "id": "loop-beavers-bend",
@@ -693,7 +707,8 @@
     "drives ~11.0 km out and back (near 34.24835,-94.78202); move that point onto the loop",
     "drives ~11.6 km out and back (near 34.34211,-94.81855); move that point onto the loop",
     "drives ~22.1 km out and back (via #2); move that point onto the loop"
-   ]
+   ],
+   "twisty": 3
   },
   {
    "id": "loop-thurber",
@@ -741,7 +756,8 @@
    "buildKey": "4c8cb7eccb29",
    "warnings": [
     "drives ~0.2 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 1
   },
   {
    "id": "loop-texoma",
@@ -790,7 +806,8 @@
    "warnings": [
     "drives ~6.1 km out and back (near 33.6403,-96.84931); move that point onto the loop",
     "drives ~4.8 km out and back (via #3); move that point onto the loop"
-   ]
+   ],
+   "twisty": 1
   },
   {
    "id": "loop-talimena",
@@ -834,7 +851,8 @@
    "buildKey": "2e5d7a59f74b",
    "warnings": [
     "drives ~0.2 km out and back (via #1); move that point onto the loop"
-   ]
+   ],
+   "twisty": 4
   }
  ]
 }

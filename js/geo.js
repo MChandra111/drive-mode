@@ -207,3 +207,20 @@ export function repeatedMeters(spurs = []) {
   }
   return total;
 }
+
+// Today's sunrise and sunset (as Dates) at a place, for the device's local calendar day of `date`.
+// Either can be null in polar summer/winter. Accurate to about a minute.
+export function sunTimes(date, lng, lat) {
+  const h0 = -0.833; // sun's upper edge on the horizon, with refraction
+  const day = new Date(date); day.setHours(0, 0, 0, 0);
+  const alt = (t) => sunAltitude(new Date(t), lng, lat) - h0;
+  const refine = (a, b) => { for (let k = 0; k < 20; k++) { const m = (a + b) / 2; if ((alt(a) < 0) === (alt(m) < 0)) a = m; else b = m; } return new Date(Math.round((a + b) / 2)); };
+  let rise = null, set = null;
+  const step = 10 * 60000, end = day.getTime() + 24 * 3600000;
+  for (let t = day.getTime(); t < end; t += step) {
+    const a = alt(t), b = alt(t + step);
+    if (a < 0 && b >= 0 && !rise) rise = refine(t, t + step);
+    if (a >= 0 && b < 0 && !set) set = refine(t, t + step);
+  }
+  return { rise, set };
+}

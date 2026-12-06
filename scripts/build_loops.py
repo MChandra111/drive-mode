@@ -20,7 +20,7 @@ Usage:
   python3 scripts/build_loops.py --home "-96.7678,33.1526"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
-Standard library only. A loop costs 1-3 requests (+1 with --home, +1 to name a GPX start town)
+Standard library only. A loop costs 2-4 requests (+1 with --home, +1 to name a GPX start town)
 of TomTom's 2,500 free requests per day.
 """
 from __future__ import annotations
@@ -48,7 +48,11 @@ GPX_DIR = ROOT / "data" / "gpx"
 INBOX = ROOT / "gpx-inbox"
 API = "https://api.tomtom.com/routing/1/calculateRoute/{locs}/json"
 REVGEO = "https://api.tomtom.com/search/2/reverseGeocode/{lat:.6f},{lng:.6f}.json"
-BUILD_VERSION = 3  # bump to force every loop to rebuild with --pending (3: prefer routes that don't repeat roads)
+ALONG = "https://api.tomtom.com/search/2/searchAlongRoute/{query}.json"
+FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
+FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
+TWISTY_STEPS = (45, 60, 85, 115)  # degrees of bend per mile for 2, 3, 4, 5 on the 1-5 scale
+BUILD_VERSION = 4  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness)
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
@@ -117,6 +121,57 @@ def resample(coords, step=25.0):
     if coords:
         out.append(((coords[-1][0], coords[-1][1]), total, out[-1][2] if out else 0.0))
     return out
+
+
+def bend_totals(coords, step=10.0, arm=3, corner=45.0, smooth=3):
+    """How much the road bends: degrees of heading change per mile, counting smooth curves only.
+    Sharp corners (junction turns, U-turns) are masked out, so grid farm roads don't count as curvy,
+    and headings come from 60 m chords so 1 m GPS jitter on straight roads doesn't add up."""
+    p = [q for q, _, _ in resample(coords, step)]
+    n = len(p)
+    if n < 2 * arm + 2:
+        return 0.0, 0.0
+    diff = lambda a, b: abs((b - a + 180) % 360 - 180)
+    mask = [False] * n
+    for i in range(arm, n - arm):
+        if diff(bearing(p[i - arm], p[i]), bearing(p[i], p[i + arm])) > corner:
+            for j in range(max(0, i - arm - 1), min(n, i + arm + 2)):
+                mask[j] = True
+    h = [bearing(p[i - smooth], p[i + smooth]) if smooth <= i < n - smooth and p[i - smooth] != p[i + smooth] else None
+         for i in range(n)]
+    total = sum(diff(h[i - 1], h[i]) for i in range(1, n)
+                if h[i] is not None and h[i - 1] is not None and not mask[i] and not mask[i - 1])
+    return total, n * step / 1609.344  # degrees, miles
+
+
+def bend_per_mile(coords, **kw):
+    deg, miles = bend_totals(coords, **kw)
+    return deg / miles if miles else 0.0
+
+
+def twisty_score(coords, sections=()):
+    """1 (mostly straight) to 5 (very twisty). Town stretches (TomTom 'urban' sections) are left out:
+    curvy subdivision streets aren't what anyone means by a twisty drive."""
+    urban = [(s["startPointIndex"], s["endPointIndex"]) for s in sections
+             if s.get("sectionType") == "URBAN" and "startPointIndex" in s and "endPointIndex" in s]
+    runs, run = [], []
+    for i, c in enumerate(coords):
+        if any(a <= i <= b for a, b in urban):
+            if len(run) > 1:
+                runs.append(run)
+            run = [c]  # keep the boundary point so the next rural run starts where town ended
+        else:
+            run.append(c)
+    if len(run) > 1:
+        runs.append(run)
+    deg = miles = 0.0
+    for r in runs:
+        d, m = bend_totals(r)
+        deg, miles = deg + d, miles + m
+    if miles < 0.2 * line_length(coords) / 1609.344:  # nearly all town: score the whole thing
+        deg, miles = bend_totals(coords)
+    b = deg / miles if miles else 0.0
+    return 1 + sum(b >= t for t in TWISTY_STEPS)
 
 
 def thin(coords, min_gap_m):
@@ -292,7 +347,7 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     params += [("avoid", a) for a in avoid]
     if instructions:
         params += [("instructionsType", "text"), ("language", "en-US")]
-    params += [("sectionType", "toll"), ("sectionType", "motorway")]
+    params += [("sectionType", "toll"), ("sectionType", "motorway"), ("sectionType", "urban")]
     params += list((extra or {}).items())
     url = API.format(locs=urllib.parse.quote(locs, safe=":,")) + "?" + urllib.parse.urlencode(params)
     body = {"supportingPoints": [{"latitude": lat, "longitude": lng} for lng, lat in supporting]} if supporting else None
@@ -300,6 +355,40 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     if not data.get("routes"):
         raise RuntimeError(f"No route returned: {json.dumps(data)[:300]}")
     return data["routes"][0]
+
+
+def fuel_along(coords, key, fetch=http_fetch, log=print):
+    """Gas stations within ~5 min of the route, in driving order: [{name, town, atM, detourS}].
+    None if the search failed (so the app says nothing rather than 'no gas')."""
+    pts = thin(coords, 200)
+    params = {"key": key, "maxDetourTime": FUEL_MAX_DETOUR_S, "limit": 20, "categorySet": FUEL_CATEGORY,
+              "spreadingMode": "auto"}
+    url = ALONG.format(query="petrol%20station") + "?" + urllib.parse.urlencode(params)
+    try:
+        data = fetch(url, {"route": {"points": [{"lat": y, "lon": x} for x, y in pts]}})
+    except Exception as e:  # a missing gas list must never cost us a built loop
+        log(f"      gas station search failed ({str(e)[:80]})")
+        return None
+    samples = resample(coords, 50)
+    grid = {}
+    for p, d, _ in samples:
+        grid.setdefault((int(p[0] / 0.01), int(p[1] / 0.01)), []).append((p, d))
+    out = []
+    for r in data.get("results", []):
+        pos = r.get("position") or {}
+        if "lat" not in pos or r.get("detourTime", 0) > FUEL_MAX_DETOUR_S:
+            continue
+        q = (pos["lon"], pos["lat"])
+        cx, cy = int(q[0] / 0.01), int(q[1] / 0.01)
+        near = [(haversine(q, p), d) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for p, d in grid.get((cx + dx, cy + dy), ())]
+        if not near:
+            continue
+        addr = r.get("address") or {}
+        out.append({"name": ((r.get("poi") or {}).get("name") or "Gas station")[:40],
+                    "town": addr.get("municipality") or addr.get("municipalitySubdivision") or "",
+                    "atM": round(min(near)[1]), "detourS": round(r.get("detourTime", 0))})
+    out.sort(key=lambda f: f["atM"])
+    return out
 
 
 def reverse_geocode(p, key, fetch=http_fetch):
@@ -493,6 +582,11 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
                  "coords": coords, "instructions": instr, "spurs": spurs}
+    time.sleep(0.3)
+    fuel = fuel_along(coords, key, fetch, log)
+    if fuel is not None:
+        route_doc["fuel"] = fuel
+    loop["twisty"] = twisty_score(coords, sections)
 
     loop["loopMin"] = round(time_s / 60)
     loop["loopMi"] = round(length_m / 1609.344)

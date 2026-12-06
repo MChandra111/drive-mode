@@ -109,6 +109,8 @@ class WaypointLoopTests(unittest.TestCase):
         calls = []
 
         def fetch(url, body=None):
+            if "searchAlongRoute" in url:
+                return {"results": []}
             calls.append((url, body))
             if "routeType=fastest" in url:
                 return {"routes": [{"summary": {"lengthInMeters": 200000, "travelTimeInSeconds": 7020}}]}
@@ -144,6 +146,43 @@ class WaypointLoopTests(unittest.TestCase):
         detour = path([(15000, 0, 60), (0, 5000, 40), (-15000, 0, 60), (0, -5000, 40)])  # ~40 km, way slower
         coords = self._pick(detour)[0]
         self.assertEqual(len(coords), len(synthetic_points()))
+
+    def test_fuel_along_orders_stations_and_skips_far_detours(self):
+        coords = path([(10000, 0, 100)])  # 10 km due east
+        seen = {}
+
+        def fetch(url, body=None):
+            seen["url"], seen["body"] = url, body
+            st = lambda m, dy, name, town, detour: {"poi": {"name": name}, "address": {"municipality": town},
+                                                     "position": {"lat": START[1] + dy * DLAT, "lon": START[0] + m * DLNG},
+                                                     "detourTime": detour}
+            return {"results": [st(8000, 30, "Valero", "Antlers", 40), st(2000, -20, "Shell", "Davis", 10),
+                                st(5000, 900, "Far Away Gas", "Elsewhere", 900)]}
+
+        out = B.fuel_along(coords, "KEY", fetch, log=lambda *_: None)
+        self.assertIn("searchAlongRoute", seen["url"])
+        self.assertIn("categorySet=7311", seen["url"])
+        self.assertGreater(len(seen["body"]["route"]["points"]), 10)
+        self.assertEqual([(f["name"], f["town"]) for f in out], [("Shell", "Davis"), ("Valero", "Antlers")])
+        self.assertAlmostEqual(out[0]["atM"], 2000, delta=60)
+        self.assertAlmostEqual(out[1]["atM"], 8000, delta=60)
+
+    def test_fuel_along_returns_none_when_search_fails(self):
+        def fetch(url, body=None):
+            raise RuntimeError("HTTP 403")
+        self.assertIsNone(B.fuel_along(path([(5000, 0, 50)]), "KEY", fetch, log=lambda *_: None))
+
+    def test_twisty_score_curves_beat_corners(self):
+        # A wiggly road (sine wave, 300 m wavelength) vs a stair-step of right-angle corners.
+        wiggle = [[START[0] + i * 10 * DLNG, START[1] + 40 * math.sin(i * 10 / 300 * 2 * math.pi) * DLAT] for i in range(1000)]
+        stairs = path([(500, 0, 25), (0, 500, 25)] * 10)
+        straight = path([(10000, 0, 400)])
+        self.assertEqual(B.twisty_score(straight), 1)
+        self.assertEqual(B.twisty_score(stairs), 1)
+        self.assertGreaterEqual(B.twisty_score(wiggle), 4)
+        # The same wiggles inside a town don't count.
+        town = [{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 999}]
+        self.assertLessEqual(B.twisty_score(wiggle + straight, town), 2)
 
     def test_section_warnings(self):
         coords = path([(5000, 0, 50)])
@@ -207,6 +246,8 @@ class GpxTests(unittest.TestCase):
             calls = []
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 calls.append((url, body))
                 return tt_route(pts)
 
@@ -227,6 +268,8 @@ class GpxTests(unittest.TestCase):
             calls = []
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 calls.append((url, body))
                 if body:  # reconstruction cuts the corner badly
                     return tt_route(path([(4000, 4000, 60), (-4000, -4000, 60)]))
@@ -244,6 +287,8 @@ class GpxTests(unittest.TestCase):
             loop = self._gpx_loop(repo, pts)
 
             def fetch(url, body=None):
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 if body:
                     raise RuntimeError("HTTP 400: supportingPoints not allowed")
                 return tt_route(path([(4000, 4000, 60), (-4000, -4000, 60)]))
@@ -264,6 +309,8 @@ class GpxTests(unittest.TestCase):
             def fetch(url, body=None):
                 if "reverseGeocode" in url:
                     return {"addresses": [{"address": {"municipality": "Lucas", "countrySubdivision": "Texas"}}]}
+                if "searchAlongRoute" in url:
+                    return {"results": []}
                 n["route"] += 1
                 return fake_response() if "thrilling" in url else tt_route(pts)
 
