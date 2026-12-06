@@ -291,7 +291,7 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     params += [("avoid", a) for a in avoid]
     if instructions:
         params += [("instructionsType", "text"), ("language", "en-US")]
-    params += [("sectionType", "tollRoad"), ("sectionType", "motorway")]
+    params += [("sectionType", "toll"), ("sectionType", "motorway")]
     params += list((extra or {}).items())
     url = API.format(locs=urllib.parse.quote(locs, safe=":,")) + "?" + urllib.parse.urlencode(params)
     body = {"supportingPoints": [{"latitude": lat, "longitude": lng} for lng, lat in supporting]} if supporting else None
@@ -344,6 +344,7 @@ def section_warnings(sections, coords):
     km = {}
     for s in sections:
         kind = s.get("sectionType")
+        kind = "TOLL_ROAD" if kind == "TOLL" else kind
         if kind in ("TOLL_ROAD", "MOTORWAY") and "startPointIndex" in s and "endPointIndex" in s:
             i, j = s["startPointIndex"], min(s["endPointIndex"], len(cum) - 1)
             km[kind] = km.get(kind, 0) + max(0.0, cum[j] - cum[min(i, j)]) / 1000
@@ -426,13 +427,21 @@ def build_gpx_loop(loop, key, fetch, log=print):
     _, gpx = parse_gpx((ROOT / loop["gpx"]).read_text(encoding="utf-8", errors="replace"))
     gpx = thin(gpx, 15)
     origin, dest = gpx[0], gpx[-1]
-    if haversine(origin, dest) < 30:  # closed loop: end just short of the start so the route isn't zero-length
-        dest = [p for p, d, _ in resample(gpx, 50)][-3]
+    if haversine(origin, dest) < 30:  # closed loop: end ~100 m short of the start so the route isn't zero-length
+        total = line_length(gpx)
+        cut, run = [gpx[0]], 0.0
+        for a, b in zip(gpx, gpx[1:]):
+            run += haversine(a, b)
+            if run > total - 100:
+                break
+            cut.append(b)
+        gpx = cut
+        dest = gpx[-1]
     attempts = []
 
-    try:  # 1) reconstruction from supporting points
+    try:  # 1) reconstruction from supporting points (they must start and end at origin/dest)
         support = thin(gpx, 60)
-        r = route([origin, dest], key, route_type="fast", supporting=support, fetch=fetch)
+        r = route([origin, dest], key, route_type="fastest", supporting=support, fetch=fetch)
         parsed = parse_route(r)
         attempts.append((fidelity(gpx, parsed[0]), "reconstruction", parsed))
     except RuntimeError as e:
@@ -443,7 +452,7 @@ def build_gpx_loop(loop, key, fetch, log=print):
             break
         vias = every(gpx, spacing)[:140]
         time.sleep(0.3)
-        r = route([origin, *vias, dest], key, route_type="fast", fetch=fetch)
+        r = route([origin, *vias, dest], key, route_type="fastest", fetch=fetch)
         parsed = parse_route(r)
         attempts.append((fidelity(gpx, parsed[0]), f"via points every {spacing // 1000} km", parsed))
 
@@ -477,10 +486,13 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
         if score < FIDELITY_OK:
             warn.append(f"only {score:.0%} of the route matches your GPX; check the map")
 
-    if home:
+    if home:  # timing the drive from home is a bonus: never lose a built loop over it
         time.sleep(0.3)
-        a = route([home, loop["start"]], key, route_type="fast", avoid=["tollRoads"], instructions=False, fetch=fetch)
-        loop["approachMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+        try:
+            a = route([home, loop["start"]], key, route_type="fastest", avoid=["tollRoads"], instructions=False, fetch=fetch)
+            loop["approachMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+        except RuntimeError as e:
+            warn.append(f"couldn't time the drive from home ({str(e)[:120]}); kept the old time")
     return route_doc, warn
 
 
@@ -507,8 +519,8 @@ def main(argv=None, fetch=http_fetch):
     ap.add_argument("--pending", action="store_true", help="only build new or edited loops")
     ap.add_argument("--home", default=os.environ.get("DRIVE_MODE_HOME") or None,
                     help='"lng,lat" to re-time approaches (not saved anywhere)')
-    ap.add_argument("--windingness", choices=["low", "normal", "high"])
-    ap.add_argument("--hilliness", choices=["low", "normal", "high"])
+    ap.add_argument("--windingness", choices=["low", "high"])
+    ap.add_argument("--hilliness", choices=["low", "high"])
     args = ap.parse_args(argv)
 
     _summary.clear()

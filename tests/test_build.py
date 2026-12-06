@@ -110,7 +110,7 @@ class WaypointLoopTests(unittest.TestCase):
 
         def fetch(url, body=None):
             calls.append((url, body))
-            if "routeType=fast" in url:
+            if "routeType=fastest" in url:
                 return {"routes": [{"summary": {"lengthInMeters": 200000, "travelTimeInSeconds": 7020}}]}
             return fake_response()
 
@@ -121,6 +121,7 @@ class WaypointLoopTests(unittest.TestCase):
                      "instructionsType=text", "windingness=high", "34.500000,-97.120000:34.490000,-97.060000:34.500000,-97.120000"):
             self.assertIn(part, url)
         self.assertNotIn("avoid=motorways", calls[1][0])
+        self.assertIn("routeType=fastest&", calls[1][0])
         self.assertEqual((loop["loopMin"], loop["loopMi"], loop["approachMin"]), (25, 11, 117))
         self.assertEqual(len(rd["spurs"]), 1)
         self.assertTrue(any("out and back" in w for w in B.limit_warnings(loop, rd)))
@@ -193,7 +194,8 @@ class GpxTests(unittest.TestCase):
             rd, warn = B.build_one(loop, "KEY", None, {}, fetch=fetch, log=lambda *_: None)
             self.assertEqual(len(calls), 1)
             self.assertIn("supportingPoints", calls[0][1])
-            self.assertNotIn("avoid=", calls[0][0])  # follow the GPX as drawn; tolls are reported instead
+            self.assertNotIn("avoid=", calls[0][0])
+            self.assertIn("routeType=fastest&", calls[0][0])  # follow the GPX as drawn; tolls are reported instead
             self.assertGreaterEqual(loop["gpxMatch"], 0.95)
             self.assertEqual(rd["instructions"][-1]["msg"], "Loop complete. You're back at the start.")
             self.assertEqual(warn, [])
