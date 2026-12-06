@@ -23,7 +23,7 @@ A one-off check (2026-12-06): roads that motorcycle route sites and ride guides 
 ## Recommended, outside the test box (not scored)
 
 - **FM 5 through Annetta** (Aledo to Willow Park, ~12 mi): called the best curves close to Fort Worth. Built as `stretch-fm5`.
-- **Possum Kingdom west side** (TX 16, FM 2353): motorcycleroads Texas #8. `loop-palo-pinto` only covers FM 4 and TX 254.
+- **Possum Kingdom west side** (TX 16, FM 2353): motorcycleroads Texas #8. Built as `loop-pk-west`, following the riders' route: FM 4 south to Santo, TX 108 to Strawn, TX 16 north through Metcalf Gap and Brad, FM 2353 past the dam overlook.
 
 ## Riders like it, discovery doesn't
 

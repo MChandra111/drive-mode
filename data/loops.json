@@ -1188,6 +1188,52 @@
    "approachEndMin": 64,
    "qualifies": true,
    "warnings": []
+  },
+  {
+   "id": "loop-pk-west",
+   "order": 105,
+   "name": "Possum Kingdom West Side & Metcalf Gap",
+   "startName": "Mineral Wells",
+   "start": [
+    -98.1128,
+    32.8085
+   ],
+   "via": [
+    [
+     -98.2654,
+     32.668
+    ],
+    [
+     -98.2337,
+     32.6262
+    ],
+    [
+     -98.41779,
+     32.50792
+    ],
+    [
+     -98.49214,
+     32.58594
+    ],
+    [
+     -98.45978,
+     32.67163
+    ],
+    [
+     -98.43045,
+     32.88842
+    ],
+    [
+     -98.43604,
+     32.91415
+    ],
+    [
+     -98.32699,
+     32.97265
+    ]
+   ],
+   "blurb": "The riders' Possum Kingdom ride: FM 4 south over the Palo Pinto Mountains to Santo, TX 108 to Strawn, TX 16 north through Metcalf Gap and Brad, FM 2353 past the dam overlook, then TX 337 home.",
+   "routeBuilt": false
   }
  ]
 }
