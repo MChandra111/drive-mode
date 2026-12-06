@@ -2,6 +2,7 @@
 import * as G from "./geo.js";
 import { LoopNavigator } from "./nav.js";
 import * as RT from "./ratings.js";
+import * as PK from "./pick.js";
 
 // ---------------------------------------------------------------- config
 const STYLES = {
@@ -19,7 +20,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // ---------------------------------------------------------------- settings (localStorage can throw)
 const settings = (() => {
-  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false, tab: "loops" };
+  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false, tab: "loops", pickDark: false };
   let s = { ...defaults };
   try { s = { ...defaults, ...JSON.parse(localStorage.getItem("dm-settings") || "{}") }; } catch {}
   return new Proxy(s, {
@@ -207,6 +208,7 @@ function renderList() {
   <div class="page">
     <div class="bar"><h1>Drive mode</h1></div>
     ${resumeHtml()}
+    ${pickHtml()}
     <div class="seg tabs" id="tab" role="tablist">
       <button data-v="loops" role="tab" aria-pressed="${settings.tab !== "stretches"}">Loops</button>
       <button data-v="stretches" role="tab" aria-pressed="${settings.tab === "stretches"}">Stretches</button>
@@ -296,6 +298,7 @@ function renderList() {
   });
   if (settings.sort === "near") locate(); else draw();
   wireResume();
+  wirePick();
 
   $("#cards").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-act]");
@@ -330,6 +333,72 @@ function card(l, extra = "") {
       <button class="btn" data-act="maps" data-id="${l.id}">Open in Maps</button>
     </div>
   </article>`;
+}
+
+// ---------------------------------------------------------------- "What should I drive today?"
+const PICK_TIMES = [[60, "1 h"], [120, "2 h"], [180, "3 h"], [300, "Half day"]];
+function pickHtml() {
+  return `<section class="pick" id="pick">
+    <button class="btn gold big" id="pickGo">What should I drive today?</button>
+    <div class="pickbox hidden" id="pickBox">
+      <div class="pickhead"><b>How long have you got?</b><button class="x" id="pickX" aria-label="Close">×</button></div>
+      <p class="hint">There and back, plus the drive.</p>
+      <div class="seg tabs" id="pickTime">${PICK_TIMES.map(([v, t]) => `<button data-v="${v}" aria-pressed="false">${t}</button>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="pickDark" ${settings.pickDark ? "checked" : ""}> <span>Fine to drive after dark</span></label>
+      <div id="pickOut"></div>
+    </div>
+  </section>`;
+}
+
+function wirePick() {
+  const box = $("#pickBox"), out = $("#pickOut");
+  let budget = null, picks = [], i = 0;
+  const show = () => {
+    if (!budget) { out.innerHTML = ""; return; }
+    if (!picks.length) {
+      const now = new Date(), { set } = G.sunTimes(now, ...SUN_AT);
+      const msg = settings.pickDark ? "Nothing fits in that time. Try more time."
+        : !set || set < now || G.isDark(now, ...SUN_AT) ? "It's dark out. Tick “Fine to drive after dark” to see drives."
+        : `Sunset is at ${fmtClock(set)}, so nothing fits before dark. Try more time, or tick “Fine to drive after dark”.`;
+      out.innerHTML = `<div class="empty">${msg}</div>`;
+      return;
+    }
+    const p = picks[i], d = p.drive;
+    const loop = PK.tripPlan(d).rev ? oriented(d, true) : d;
+    out.innerHTML = `<article class="card pickcard">
+      <h2>${esc(d.name)}</h2>
+      <p class="why">${esc(PK.pickReason(p, { fmtClock, fmtDay }))}</p>
+      <p class="starts">${kind(d)} · ${G.fmtDuration(p.total)} in all${isStretch(d) ? ` · start at ${esc(loop.startName)}` : ` · starts in ${esc(d.startName)}`}</p>
+      <div class="actions">
+        <button class="btn primary" data-act="open" data-path="${dirPath(loop)}">Open</button>
+        <button class="btn" data-act="next" ${picks.length < 2 ? "disabled" : ""}>Another</button>
+      </div>
+      ${picks.length > 1 ? `<p class="count">Pick ${i + 1} of ${picks.length}</p>` : ""}
+    </article>`;
+  };
+  const rank = () => {
+    const last = {};
+    for (const d of loops) { const e = driveLog.lastDone(d.id); if (e) last[d.id] = e.at; }
+    picks = PK.rankPicks(loops, {
+      now: Date.now(), budgetMin: budget, lastDriven: last, allowDark: settings.pickDark,
+      sunset: (d) => { const { set } = G.sunTimes(new Date(), ...d.start); return set && set > new Date() ? set : null; },
+    });
+    i = 0; show();
+  };
+  $("#pickGo").addEventListener("click", () => { box.classList.toggle("hidden"); $("#pickGo").classList.toggle("hidden"); });
+  $("#pickX").addEventListener("click", () => { box.classList.add("hidden"); $("#pickGo").classList.remove("hidden"); });
+  $("#pickTime").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    budget = +b.dataset.v;
+    $("#pickTime").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    rank();
+  });
+  $("#pickDark").addEventListener("change", (e) => { settings.pickDark = e.target.checked; if (budget) rank(); });
+  out.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    if (b.dataset.act === "open") go(`#/loop/${b.dataset.path}`);
+    if (b.dataset.act === "next") { i = (i + 1) % picks.length; show(); }
+  });
 }
 
 async function openExactRoute(loop, btn) {
