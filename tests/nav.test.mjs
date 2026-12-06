@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as G from "../js/geo.js";
-import { LoopNavigator } from "../js/nav.js";
+import { LoopNavigator, pitCue } from "../js/nav.js";
 
 // Synthetic loop near Davis, OK: east 5 km, then a 1 km out-and-back spur south,
 // then north 3 km, then back west and south to the start.
@@ -175,4 +175,27 @@ test("limitAt finds the posted limit for a spot on the route", () => {
   assert.equal(G.limitAt(L, 7000), null);
   assert.equal(G.limitAt(undefined, 10), null);
   assert.equal(G.limitAt(L, null), null);
+});
+
+test("pit stops get one spoken heads-up about a mile before, after any turn cue", () => {
+  const coords = makeLoop();
+  const cum = G.cumulative(coords);
+  const pitStops = [
+    { kind: "gas", name: "Valero", town: "Davis", atM: 4000, gapM: 72000 },
+    { kind: "food", name: "Davis Diner", town: "Davis", atM: 9000 },
+  ];
+  const nav = new LoopNavigator({ coords, instructions: [{ d: 3000, msg: "Turn left", maneuver: "TURN_LEFT" }], pitStops });
+  const said = [];
+  for (let m = 0; m <= 12000; m += 100) {
+    const p = G.pointAt(coords, cum, m);
+    const st = nav.update({ lng: p[0], lat: p[1], accuracy: 5, speed: 20, heading: null });
+    if (st.announce) said.push([m, st.announce]);
+  }
+  const pits = said.filter(([, a]) => /gas|Food/.test(a));
+  assert.equal(pits.length, 2);
+  assert.match(pits[0][1], /^Last gas for 45 miles is in .*: Valero in Davis\.$/);
+  assert.ok(pits[0][0] >= 4000 - 1600 && pits[0][0] < 4000);
+  assert.match(pits[1][1], /^Food stop about halfway, in .*: Davis Diner\.$/); // town already in the name
+  assert.ok(said.some(([, a]) => a === "Turn left"));
+  assert.equal(pitCue({ kind: "food", name: "Joe's", town: "" }, 1600), "Food stop about halfway, in 1 mile: Joe's.");
 });
