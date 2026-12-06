@@ -365,6 +365,66 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertEqual(w, ["uses ~2.0 km of toll road"])
 
 
+class JogTests(unittest.TestCase):
+    """The route leaving a road to loop round a block and coming straight back to it."""
+
+    @staticmethod
+    def jogged():
+        # East 15 km, then up a side street, along and back down to the same road 100 m on, then east 15 km.
+        return path([(15000, 0, 150), (0, 300, 12), (100, 0, 4), (0, -300, 12), (15000, 0, 150)])
+
+    def test_jog_found(self):
+        js = B.jogs(self.jogged())
+        self.assertEqual(len(js), 1)
+        a, z = js[0]
+        self.assertAlmostEqual(a, 15000, delta=200)
+        self.assertAlmostEqual(z, 15700, delta=200)
+        self.assertEqual(B.jogs(path([(30000, 0, 300)])), [])
+
+    def test_out_and_back_is_not_also_a_jog(self):
+        found = B.uturns(synthetic_points(), [])
+        self.assertEqual(len(found), 1)
+        self.assertFalse(found[0].get("jog"))
+
+    def test_stop_in_a_jog_moves_onto_the_road(self):
+        coords = self.jogged()
+        stop = [START[0] + 15050 * DLNG, START[1] + 300 * DLAT]  # the pin at the top of the block
+        pts = [list(START), stop, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        moves, kept = B._uturn_moves(pts, parsed)
+        self.assertIn(1, moves)
+        self.assertLess(abs(moves[1][1] - START[1]) / DLAT, 5)  # back on the main road
+        self.assertEqual(B._jog_pins(pts, parsed), [])  # explained by the stop: no extra pin
+
+    def test_unexplained_jog_gets_a_pin_on_the_road(self):
+        coords = self.jogged()
+        far = [START[0] + 25000 * DLNG, START[1]]
+        pts = [list(START), far, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        pins = B._jog_pins(pts, parsed)
+        self.assertEqual(len(pins), 1)
+        at, pin = pins[0]
+        self.assertEqual(at, 1)  # before the stop at 25 km
+        self.assertLess(abs(pin[1] - START[1]) / DLAT, 5)
+        self.assertAlmostEqual((pin[0] - START[0]) / DLNG, 15050, delta=150)
+
+        asked = []
+        straight = path([(30100, 0, 301)])
+        def ask(trial):
+            asked.append(trial)
+            return tt_route(straight)["routes"][0]
+        best = B.avoid_uturns(pts, parsed, ask, log=lambda *_: None)
+        self.assertEqual(len(asked[0]), 4)  # the pin went in
+        self.assertEqual(B.jogs(best[0]), [])
+
+    def test_isolated_bends_are_not_curvy(self):
+        # A straight road with one 30-degree dogleg every 1.5 km: bends, but never one after another.
+        moves = []
+        for _ in range(10):
+            moves += [(1500, 0, 15), (200, 115, 4), (200, -115, 4)]
+        self.assertEqual(B.twisty_score(path(moves)), 1)
+
+
 class StretchTests(unittest.TestCase):
     def _stretch(self, **kw):
         return {"id": "stretch-t", "kind": "stretch", "isLoop": False, "name": "T", "startName": "A", "endName": "B",

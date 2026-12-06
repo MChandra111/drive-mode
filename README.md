@@ -17,7 +17,7 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 ## Features
 
 **Finding a drive**
-- **18 loops** from about 40 minutes to 2¼ hours, sortable by trip time, **curviness** (a 1–5 rating computed from road geometry) or **distance from you**
+- **17 loops** from about 40 minutes to 2¼ hours, sortable by trip time, **curviness** (a 1–5 rating computed from road geometry) or **distance from you**
 - **Stretches**: single roads worth driving end to end, either way (pick the direction). The bar is high: at least 15 minutes, Curves 4 or 5, within an hour of home
 - **Trip notes written for drivers**: gas stations along the route and the longest stretch without one, toll or highway segments, and a sunset warning if you'd finish after dark
 - **Drive history**: finished loops are marked, and you can hide the ones you've done
@@ -33,7 +33,7 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 
 **Route quality (handled when routes are built, not on the phone)**
 - **No needless repeats.** Each loop is routed twice, once normally and once avoiding roads it has already used. The cleaner route wins unless it's much slower.
-- **No pointless U-turns.** The build finds every turnaround, works out which waypoint caused it, and moves that waypoint back to the junction. Long dead-end roads are kept only if they're curvy or lead somewhere worth seeing (a lake, park or viewpoint, looked up in OpenStreetMap).
+- **No pointless U-turns or side trips.** The build finds every turnaround, and every spot where the route ducks off a road round a block and straight back onto it. It works out which waypoint caused it and moves that waypoint back onto the main road; where no waypoint is to blame, it pins the route to the road. Long dead-end roads are kept only if they're curvy or lead somewhere worth seeing (a lake, park or viewpoint, looked up in OpenStreetMap).
 - **Bring your own route.** Drop a GPX file from any route planner into a folder and it becomes a loop on the next push, matched to real roads.
 
 ## Architecture
@@ -47,7 +47,7 @@ flowchart TB
         G["gpx-inbox/*.gpx"] --> P
         TT[("TomTom<br/>Routing & Search")] -->|"routes, speed limits,<br/>gas stations"| P
         OSM[("OpenStreetMap<br/>Overpass")] -->|"what's at the end<br/>of a dead end?"| P
-        P --> Q["Route post-processing<br/>no-repeat · U-turn fixes · curviness · driver notes"]
+        P --> Q["Route post-processing<br/>no-repeat · U-turn & jog fixes · curviness · driver notes"]
         Q --> R["data/routes/*.json"]
     end
 
@@ -79,7 +79,7 @@ A few of the more interesting problems:
 
 - **Map matching on loops that cross themselves.** A GPS fix near an intersection the loop passes twice could match either pass. The matcher searches forward from your last position and uses your direction of travel to pick the right one.
 - **Finding out-and-backs from geometry alone.** The route is resampled every 25 m and indexed in a spatial grid. Points that sit close together but face opposite directions mark a stretch driven both ways, including on divided roads where the two carriageways are 25–35 m apart.
-- **Rating curviness.** Bend per mile, measured over 60 m chords so GPS noise doesn't count, with sharp junction corners and town streets left out so a grid of farm roads doesn't score as "twisty".
+- **Rating curviness.** The road is split into individual bends (measured over 60 m chords so GPS noise doesn't count), and only bends that come in sequences, within 300 m of another, add up. A straight road with the odd dogleg scores low however long it is; sharp junction corners and town streets are left out too, so a grid of farm roads doesn't score as "twisty".
 - **Smooth motion from once-a-second GPS.** The arrow is interpolated *along the route* every frame rather than in a straight line between fixes, so it follows curves instead of cutting them.
 
 ## Tech stack
