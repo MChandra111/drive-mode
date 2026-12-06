@@ -1090,14 +1090,13 @@
     "FM-1630"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-06T15:16:30+00:00",
-   "approachMin": 65,
-   "backMin": 24,
-   "approachEndMin": 75,
-   "qualifies": false,
-   "warnings": [
-    "not shown in the app: 65 min from home (needs 60 or less)"
-   ]
+   "builtAt": "2026-12-06T16:06:45+00:00",
+   "approachMin": 66,
+   "backMin": 25,
+   "approachEndMin": 76,
+   "qualifies": true,
+   "warnings": [],
+   "buildKey": "0aaf1e55b151"
   }
  ]
 }
