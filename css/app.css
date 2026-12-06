@@ -90,6 +90,7 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .blurb { margin: 0; line-height: 1.4; }
 .starts { margin: 0; color: var(--muted); font-size: .92rem; }
+.stops { margin: 0; line-height: 1.4; font-size: .95rem; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 16px; border-radius: var(--r); border: 1px solid var(--accent); background: var(--paper); color: var(--accent); font-weight: 600; text-decoration: none; cursor: pointer; flex: 1 1 auto; text-align: center; line-height: 1.2; transition: filter .1s, transform .1s; }
 .btn:active:not(:disabled) { filter: brightness(.88); transform: scale(.98); }

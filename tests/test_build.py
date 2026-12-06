@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 from pathlib import Path
 
@@ -23,6 +24,11 @@ def path(moves, start=START):
         for k in range(1, steps + 1):
             pts.append([x0 + dx * DLNG * k / steps, y0 + dy * DLAT * k / steps])
     return pts
+
+
+def xy(x, y):
+    """Metres east/north of START -> [lng, lat]."""
+    return [START[0] + x * DLNG, START[1] + y * DLAT]
 
 
 def synthetic_points():
@@ -281,6 +287,54 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)  # remembered: ~90 m away
         self.assertEqual(B._scenic_name([{"tags": {"tourism": "viewpoint"}}]), "a viewpoint")
         self.assertEqual(B._scenic_name([]), "")
+
+    def test_stop_kinds(self):
+        self.assertEqual(B.stop_kind({"leisure": "park", "name": "Eisenhower State Park"}), "park")
+        self.assertEqual(B.stop_kind({"leisure": "park", "name": "Caney Creek Public Use Area"}), "park")
+        self.assertIsNone(B.stop_kind({"leisure": "park", "name": "Jones Park"}))  # a town park
+        self.assertEqual(B.stop_kind({"boundary": "protected_area", "name": "Hagerman NWR"}), "park")
+        self.assertEqual(B.stop_kind({"natural": "water", "water": "reservoir", "name": "Lake Texoma"}), "lake")
+        self.assertEqual(B.stop_kind({"natural": "water", "name": "Lake Lavon"}), "lake")
+        self.assertIsNone(B.stop_kind({"natural": "water", "water": "pond", "name": "Lake Bob"}))
+        self.assertIsNone(B.stop_kind({"natural": "water", "water": "reservoir", "name": "Oknoname 013003 Reservoir"}))
+        self.assertIsNone(B.stop_kind({"natural": "water", "water": "reservoir", "name": "Soil Conservation Service Site 17 Reservoir"}))
+        self.assertIsNone(B.stop_kind({"natural": "water", "name": "Soil Convservation Service Site Number 18 Reservoir"}))
+        self.assertIsNone(B.stop_kind({"leisure": "park", "name": "Natural Spring Park"}))
+        self.assertEqual(B.stop_label("park", {"name": "Ray Roberts Lake State Park - Elm Fork Unit"}), "Ray Roberts Lake State Park")
+        self.assertEqual(B.stop_kind({"tourism": "viewpoint"}), "viewpoint")
+        self.assertEqual(B.stop_kind({"leisure": "marina", "name": "Highport Marina"}), "marina")
+        self.assertIsNone(B.stop_kind({"tourism": "attraction", "name": "Big Chair"}))
+
+    def test_pick_stops_dedupes_ranks_and_orders_along_the_route(self):
+        line = [xy(x, 0) for x in range(0, 20001, 500)]
+        el = lambda x, tags, **kw: {"type": "node", "lon": xy(x, 100)[0], "lat": xy(x, 100)[1], "tags": tags, **kw}
+        big = {"minlon": xy(14000, 0)[0], "minlat": xy(0, 50)[1], "maxlon": xy(16000, 0)[0], "maxlat": xy(0, 2000)[1]}
+        tiny = {"minlon": xy(5000, 0)[0], "minlat": xy(0, 50)[1], "maxlon": xy(5050, 0)[0], "maxlat": xy(0, 100)[1]}
+        els = [el(18000, {"leisure": "marina", "name": "Highport Marina"}),
+               el(2000, {"tourism": "viewpoint"}), el(3000, {"tourism": "viewpoint"}),
+               {"type": "way", "bounds": big, "tags": {"natural": "water", "water": "reservoir", "name": "Lake Texoma"}},
+               {"type": "relation", "bounds": big, "tags": {"natural": "water", "water": "reservoir", "name": "Lake Texoma"}},
+               {"type": "way", "bounds": tiny, "tags": {"natural": "water", "water": "lake", "name": "Duck Lake"}},
+               el(10000, {"leisure": "park", "name": "Eisenhower State Park"}),
+               el(11000, {"leisure": "park", "name": "City Park"})]
+        self.assertEqual(B.pick_stops(els, line), ["a viewpoint", "Eisenhower State Park", "Lake Texoma", "Highport Marina"])
+        self.assertEqual(B.pick_stops(els, line, limit=2), ["Eisenhower State Park", "Lake Texoma"])
+        self.assertEqual(B.pick_stops([], line), [])
+
+    def test_stops_along_asks_overpass_once_and_survives_failures(self):
+        line = [xy(x, 0) for x in range(0, 300001, 200)]  # 300 km
+        calls = []
+
+        def fetch(url, body=None):
+            calls.append(url)
+            return {"elements": [{"type": "node", "lat": 34.5, "lon": -97.1, "tags": {"tourism": "viewpoint"}}]}
+        self.assertEqual(B.stops_along(line, fetch, log=lambda *_: None), ["a viewpoint"])
+        self.assertEqual(len(calls), 1)
+        self.assertLess(len(calls[0]), 9000)  # the route line is thinned so the URL stays short
+        self.assertIn("is_in", urllib.parse.unquote(calls[0]))
+        logged = []
+        self.assertIsNone(B.stops_along(line, lambda u, b=None: {"routes": []}, log=logged.append, retry_s=0))
+        self.assertTrue(logged)
 
     def test_scenery_none_when_nobody_answers(self):
         B._scenery_cache.clear()
@@ -605,6 +659,8 @@ class GpxTests(unittest.TestCase):
             def fetch(url, body=None):
                 if "searchAlongRoute" in url:
                     return {"results": []}
+                if "interpreter" in url:  # Overpass: stops along the way
+                    return {"elements": []}
                 calls.append((url, body))
                 return tt_route(pts)
 
@@ -627,6 +683,8 @@ class GpxTests(unittest.TestCase):
             def fetch(url, body=None):
                 if "searchAlongRoute" in url:
                     return {"results": []}
+                if "interpreter" in url:  # Overpass: stops along the way
+                    return {"elements": []}
                 calls.append((url, body))
                 if body:  # reconstruction cuts the corner badly
                     return tt_route(path([(4000, 4000, 60), (-4000, -4000, 60)]))
@@ -661,13 +719,16 @@ class GpxTests(unittest.TestCase):
                 {"id": "loop-a", "order": 1, "name": "A", "startName": "Lucas", "start": list(START),
                  "via": [[-97.06, 34.49]], "approachMin": 29, "loopMin": 44, "loopMi": 24, "routeBuilt": False}]}
             B.LOOPS_FILE.write_text(json.dumps(doc))
-            n = {"route": 0}
+            n = {"route": 0, "overpass": 0}
 
             def fetch(url, body=None):
                 if "reverseGeocode" in url:
                     return {"addresses": [{"address": {"municipality": "Lucas", "countrySubdivision": "Texas"}}]}
                 if "searchAlongRoute" in url:
                     return {"results": []}
+                if "interpreter" in url:
+                    n["overpass"] += 1
+                    return {"elements": [{"type": "node", "lat": 34.5, "lon": -97.1, "tags": {"tourism": "viewpoint"}}]}
                 n["route"] += 1
                 return fake_response() if "thrilling" in url else tt_route(pts)
 
@@ -682,8 +743,18 @@ class GpxTests(unittest.TestCase):
             self.assertTrue((B.ROUTES_DIR / "loop-sunday-run.json").exists())
             first = n["route"]
 
+            self.assertTrue(all(l["stops"] == ["a viewpoint"] for l in out["loops"]))
+            asked = n["overpass"]
+
             B.main(["--pending"], fetch=fetch)  # nothing changed -> no requests
-            self.assertEqual(n["route"], first)
+            self.assertEqual((n["route"], n["overpass"]), (first, asked))
+
+            del out["loops"][1]["stops"]  # built before stops existed -> filled from the saved route, no TomTom
+            B.LOOPS_FILE.write_text(json.dumps(out))
+            B.main(["--pending"], fetch=fetch)
+            self.assertEqual((n["route"], n["overpass"]), (first, asked + 1))
+            out = json.loads(B.LOOPS_FILE.read_text())
+            self.assertEqual(out["loops"][1]["stops"], ["a viewpoint"])
 
             out["loops"][0]["via"].append([-97.0, 34.45])  # edit a loop -> only it rebuilds
             B.LOOPS_FILE.write_text(json.dumps(out))
