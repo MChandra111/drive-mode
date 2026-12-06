@@ -2,6 +2,10 @@
 
 **Goal:** the route builder judges how good a road (and a chain of curves) is the way the owner would, so it can find great roads, build loops that spend most of their time on them, and skip the rest. Trained on the owner's own ratings from driving. It's for the owner only, for now.
 
+**Owner's standing preference:** prefer **wooded and mountain/hill roads** where possible: roads through trees and over changing terrain, over open farmland, even at similar curviness. Treat this as a starting prior: weight it in discovery and scoring from day one, and let ratings adjust how strongly.
+
+**Hills count double on stretches.** A stretch is driven both ways, and a hill is fun both uphill and downhill, so the hillier a road is, the more it should count toward qualifying and ranking as a stretch: weight elevation change more heavily for stretches than for loops.
+
 **How to use this file:** read it at the start of any session on route quality, discovery or ratings. Before the session ends, add a dated entry to the log at the bottom and update "Where we are".
 
 ## Where we are
@@ -54,7 +58,8 @@ Search for loops that chain high-scoring sections with the shortest connectors, 
 - Turns per mile from route instructions (high = maze); stop signs/lights (OSM `highway=stop`, `traffic_signals`)
 - Road class (`highway=*`), speed limit, lanes, surface
 - Town vs countryside (TomTom URBAN sections; OSM `landuse=residential`)
-- Elevation change (needs a DEM source; later)
+- **Wooded:** share of the road through forest (OSM `landuse=forest`, `natural=wood`; tree cover datasets later). Owner preference, weight it from the start
+- **Hills/mountains:** elevation change and grade along the road (needs a DEM source, e.g. SRTM or USGS 3DEP tiles). Owner preference, weight it from the start; until elevation data exists, proximity to OSM `natural=ridge`/`peak` or named hills is a rough stand-in
 - Distance to water, parks, viewpoints (Overpass, already used for scenery)
 
 ## Open questions
@@ -63,4 +68,5 @@ Search for loops that chain high-scoring sections with the shortest connectors, 
 - How to show it in the app: "Curvy for 7 of 20 mi" and curvy sections drawn in a different colour were proposed; not built yet.
 
 ## Log
+- **2026-12-05:** Owner asked that the model prefer wooded and mountain/hill roads where possible; added as a standing preference and two features. Hilliness gets extra weight for stretches, since a hill is fun both up and down.
 - **2026-12-05:** Project set up. Owner chose to train the model on their own section ratings, hand-tuning first, fitted model once there's enough data. Curves rating already tightened (sequenced bends; Lucas & Parker removed as mostly straight). Argyle flagged: miles 8–10 are subdivision streets that score as curvy.
