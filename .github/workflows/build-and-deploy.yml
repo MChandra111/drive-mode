@@ -2,6 +2,9 @@
 # commit the results back, and publish the site to GitHub Pages.
 # Needs: Settings -> Pages -> Source = "GitHub Actions", and a repository secret TOMTOM_KEY
 # (optional secret DRIVE_MODE_HOME = "lng,lat" to time the drive from home to each start).
+#
+# Two jobs, like GitHub's own Pages examples: if publishing hiccups, open the run and use
+# "Re-run failed jobs" to retry just the deploy without rebuilding routes.
 name: Build routes and deploy
 
 on:
@@ -14,31 +17,27 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 concurrency:
   group: build-and-deploy
   cancel-in-progress: false
 
 jobs:
-  build-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write # to commit built route data back to the repo
+    outputs:
+      build_failed: ${{ steps.build.outcome == 'failure' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Import GPX files and build loops
         id: build
-        continue-on-error: true # a TomTom hiccup shouldn't block deploying the site
+        continue-on-error: true # a TomTom hiccup shouldn't block publishing the site
         env:
           TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
           DRIVE_MODE_HOME: ${{ secrets.DRIVE_MODE_HOME }}
@@ -67,17 +66,32 @@ jobs:
             git push
           fi
 
-      - uses: actions/configure-pages@v5
+      - name: Collect the site files
+        run: |
+          mkdir -p _site
+          cp -r index.html manifest.webmanifest sw.js css js data icons _site/
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
 
       - id: deployment
         uses: actions/deploy-pages@v4
 
       - name: Report a failed route build
-        if: steps.build.outcome == 'failure'
+        if: needs.build.outputs.build_failed == 'true'
         run: |
-          echo "::error::The route build failed (the site was still deployed with the previous data). See the errors above or the run summary."
+          echo "::error::The route build failed (the site was still published with the previous data). See the build job's errors or the run summary."
           exit 1
