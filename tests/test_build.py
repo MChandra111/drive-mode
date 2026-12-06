@@ -368,9 +368,11 @@ class WaypointLoopTests(unittest.TestCase):
     def test_fuel_along_orders_stations_and_skips_far_detours(self):
         coords = path([(10000, 0, 100)])  # 10 km due east
         seen = {}
+        calls = []
 
         def fetch(url, body=None):
             seen["url"], seen["body"] = url, body
+            calls.append(body)
             st = lambda m, dy, name, town, detour: {"poi": {"name": name}, "address": {"municipality": town},
                                                      "position": {"lat": START[1] + dy * DLAT, "lon": START[0] + m * DLNG},
                                                      "detourTime": detour}
@@ -380,6 +382,11 @@ class WaypointLoopTests(unittest.TestCase):
         out = B.fuel_along(coords, "KEY", fetch, log=lambda *_: None)
         self.assertIn("searchAlongRoute", seen["url"])
         self.assertIn("categorySet=7311", seen["url"])
+        self.assertIn("spreadingMode=plan", seen["url"])
+        self.assertEqual(len(calls), 2)  # two open halves, not the loop whole
+        first, second = ([p["lon"] for p in c["route"]["points"]] for c in calls)
+        self.assertLess(max(first), START[0] + 5500 * DLNG)
+        self.assertGreater(min(second), START[0] + 4500 * DLNG)
         self.assertGreater(len(seen["body"]["route"]["points"]), 10)
         self.assertEqual([(f["name"], f["town"]) for f in out], [("Shell", "Davis"), ("Valero", "Antlers")])
         self.assertAlmostEqual(out[0]["atM"], 2000, delta=60)
@@ -389,6 +396,73 @@ class WaypointLoopTests(unittest.TestCase):
         def fetch(url, body=None):
             raise RuntimeError("HTTP 403")
         self.assertIsNone(B.fuel_along(path([(5000, 0, 50)]), "KEY", fetch, log=lambda *_: None))
+
+    def test_food_along_asks_about_the_middle_and_ranks_local_places_first(self):
+        coords = path([(100000, 0, 400)])  # 100 km due east
+        seen = {}
+
+        def fetch(url, body=None):
+            seen["url"], seen["body"] = url, body
+            place = lambda m, name, poi=None: {"poi": {"name": name, **(poi or {})}, "address": {"municipality": "Sulphur"},
+                                               "position": {"lat": START[1], "lon": START[0] + m * DLNG}, "detourTime": 30}
+            return {"results": [place(50000, "Sonic Drive-In", {"categories": ["fast food", "restaurant"]}),
+                                place(52000, "Applebee's", {"brands": [{"name": "Applebee's"}]}),
+                                place(60000, "Smokey's BBQ", {"categories": ["restaurant"]})]}
+
+        out = B.food_along(coords, 2 * 3600, "KEY", fetch, log=lambda *_: None)
+        self.assertIn("categorySet=7315", seen["url"])
+        lngs = [p["lon"] for p in seen["body"]["route"]["points"]]
+        self.assertGreater(min(lngs), START[0] + 15000 * DLNG)  # only the middle of the drive is sent
+        self.assertLess(max(lngs), START[0] + 85000 * DLNG)
+        self.assertEqual([(f["name"], f["tier"]) for f in out], [("Sonic Drive-In", 2), ("Applebee's", 1), ("Smokey's BBQ", 0)])
+        self.assertEqual(B.food_along(coords, 50 * 60, "KEY", fetch, log=lambda *_: None), [])  # short drive: no request
+
+    def test_pit_stops_last_gas_before_a_long_gap_and_food_about_halfway(self):
+        mi = 1609.344
+        rd = {"coords": [], "lengthM": round(100 * mi), "timeS": 100 * 60,  # a mile a minute
+              "fuel": [{"name": "Shell", "town": "Davis", "atM": round(5 * mi), "detourS": 20},
+                       {"name": "Valero", "town": "Sulphur", "atM": round(10 * mi), "detourS": 40},
+                       {"name": "Kwik", "town": "Ada", "atM": round(70 * mi), "detourS": 10}],
+              "food": [{"name": "Sonic", "town": "Mill Creek", "atM": round(50 * mi), "detourS": 10, "tier": 2},
+                       {"name": "Smokey's BBQ", "town": "Ada", "atM": round(62 * mi), "detourS": 60, "tier": 0},
+                       {"name": "Early Diner", "town": "Davis", "atM": round(12 * mi), "detourS": 0, "tier": 0}]}
+        stops = B.pit_stops(rd)
+        self.assertEqual([(p["kind"], p["name"]) for p in stops], [("gas", "Valero"), ("food", "Smokey's BBQ")])
+        self.assertAlmostEqual(stops[0]["gapM"], 60 * mi, delta=2)
+        self.assertEqual(stops[0]["gapS"], 3600)
+        # gas every 20 mi and no food in the middle: nothing to say
+        rd["fuel"] = [{"name": "G", "town": "", "atM": round(m * mi), "detourS": 0} for m in (0, 20, 40, 60, 80)]
+        rd["food"] = [{"name": "Early Diner", "town": "Davis", "atM": round(12 * mi), "detourS": 0, "tier": 0}]
+        self.assertEqual(B.pit_stops(rd), [])
+        # a slow road: 30 mi that takes 50 min still counts
+        rd.update(lengthM=round(40 * mi), timeS=round(40 * 100),
+                  fuel=[{"name": "G", "town": "", "atM": round(10 * mi), "detourS": 0}], food=[])
+        self.assertEqual([p["kind"] for p in B.pit_stops(rd)], ["gas"])
+
+    def test_fill_pit_stops_from_saved_routes_without_rerouting(self):
+        with TempRepo():
+            coords = path([(100000, 0, 400)])
+            loops = [{"id": "loop-a", "start": list(START), "via": [], "routeBuilt": True},
+                     {"id": "loop-b", "start": list(START), "via": [], "routeBuilt": True}]
+            for l in loops:
+                l["buildKey"] = B.build_key(l)
+            B.ROUTES_DIR.mkdir(parents=True)
+            (B.ROUTES_DIR / "loop-a.json").write_text(json.dumps({"id": "loop-a", "coords": coords, "lengthM": 100000, "timeS": 5400}))
+            (B.ROUTES_DIR / "loop-b.json").write_text(json.dumps({"id": "loop-b", "coords": coords, "food": []}))  # done already
+            urls = []
+
+            def fetch(url, body=None):
+                urls.append(url)
+                at = 10000 if "7311" in url else 50000
+                return {"results": [{"poi": {"name": "Valero" if "7311" in url else "Smokey's BBQ"}, "address": {"municipality": "Ada"},
+                                     "position": {"lat": START[1], "lon": START[0] + at * DLNG}, "detourTime": 30}]}
+
+            self.assertEqual(B.fill_pit_stops(loops, "KEY", fetch, log=lambda *_: None), (1, 3))
+            self.assertEqual(len(urls), 3)
+            rd = json.loads((B.ROUTES_DIR / "loop-a.json").read_text())
+            self.assertEqual([(p["kind"], p["name"]) for p in rd["pitStops"]], [("gas", "Valero"), ("food", "Smokey's BBQ")])
+            self.assertEqual(len(rd["fuel"]), 1)  # same station from both halves counts once
+            self.assertEqual(B.fill_pit_stops(loops, "KEY", fetch, log=lambda *_: None), (0, 0))
 
     def test_twisty_score_curves_beat_corners(self):
         # A wiggly road (sine wave, 300 m wavelength) vs a stair-step of right-angle corners.
@@ -799,7 +873,7 @@ class ApproachTests(unittest.TestCase):
                     "approachMin": 95, "loopMin": 44, "loopMi": 24, "routeBuilt": True, "stops": [], "warnings": []}
             loop["buildKey"] = B.build_key(loop)
             B.ROUTES_DIR.mkdir(parents=True)
-            (B.ROUTES_DIR / "loop-a.json").write_text(json.dumps({"id": "loop-a", "coords": [list(START)]}))
+            (B.ROUTES_DIR / "loop-a.json").write_text(json.dumps({"id": "loop-a", "coords": [list(START)], "food": []}))
             B.LOOPS_FILE.write_text(json.dumps({"version": 1, "loops": [loop]}))
             import os
             os.environ["TOMTOM_KEY"] = "KEY"
