@@ -33,7 +33,7 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 
 **Route quality (handled when routes are built, not on the phone)**
 - **No needless repeats.** Each loop is routed twice, once normally and once avoiding roads it has already used. The cleaner route wins unless it's much slower.
-- **No pointless U-turns or side trips.** The build finds every turnaround, and every spot where the route ducks off a road round a block and straight back onto it. It works out which waypoint caused it and moves that waypoint back onto the main road; where no waypoint is to blame, it pins the route to the road. Long dead-end roads are kept only if they're curvy or lead somewhere worth seeing (a lake, park or viewpoint, looked up in OpenStreetMap).
+- **No pointless U-turns or side trips.** The build finds every turnaround, and every spot where the route ducks off a road (round a block, into a cul-de-sac or lot, all the way round a roundabout) and straight back onto it. It works out which waypoint caused it and moves that waypoint back onto the main road; where no waypoint is to blame, it pins the route to the road. Long dead-end roads are kept only if they're curvy or lead somewhere worth seeing (a lake, park or viewpoint, looked up in OpenStreetMap).
 - **Bring your own route.** Drop a GPX file from any route planner into a folder and it becomes a loop on the next push, matched to real roads.
 
 ## Architecture
