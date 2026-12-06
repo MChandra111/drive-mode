@@ -1,6 +1,6 @@
 // Drive Mode: curvy-road loop finder and on-the-road loop follower.
 import * as G from "./geo.js";
-import { LoopNavigator } from "./nav.js";
+import { LoopNavigator, pitPlace } from "./nav.js";
 import * as RT from "./ratings.js";
 import * as PK from "./pick.js";
 
@@ -582,10 +582,19 @@ function driverNotes(loop, route) {
     const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
     if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);
   }
-  notes.push(...fuelNotes(loop, route));
+  notes.push(...pitNotes(route), ...fuelNotes(loop, route));
   const sun = daylightNote(loop.start, (loop.approachMin ?? 0) + loop.loopMin, loop.approachMin != null ? "Leaving home now" : "Starting now");
   if (sun) notes.unshift(sun);
   return notes;
+}
+
+// Pit stops picked by the build: the last gas before a long stretch without any, and food about halfway.
+function pitNotes(route) {
+  const mile = (m) => `mile ${Math.max(1, Math.round(m / G.M_PER_MI))}`;
+  const off = (p) => (p.detourS >= 120 ? `, about ${Math.round(p.detourS / 60)} min off the route` : "");
+  return (route.pitStops || []).map((p) => p.kind === "gas"
+    ? `<b>Last gas for about ${Math.max(1, Math.round(p.gapM / G.M_PER_MI))} mi:</b> ${esc(pitPlace(p))} (${mile(p.atM)}${off(p)}).`
+    : `<b>Food about halfway:</b> ${esc(pitPlace(p))} (${mile(p.atM)}${off(p)}).`);
 }
 
 // Gas: only worth mentioning on longer loops, or when there's none close by.
@@ -603,7 +612,8 @@ function fuelNotes(loop, route) {
   const out = [];
   if (total >= 50 * G.M_PER_MI || gap >= 30 * G.M_PER_MI)
     out.push(`Gas along the way: ${stops.slice(0, 4).map((s) => `${esc(s.place)} (mile ${Math.round(s.atM / G.M_PER_MI)})`).join(", ")}${stops.length > 4 ? ", and more" : ""}.`);
-  if (gap >= 30 * G.M_PER_MI) out.push(`Longest stretch without gas: about ${mi(gap)} mi${after ? ` after ${esc(after)}` : " from the start"}.`);
+  const lastGas = (route.pitStops || []).some((p) => p.kind === "gas"); // already says it, with the station
+  if (gap >= 30 * G.M_PER_MI && !lastGas) out.push(`Longest stretch without gas: about ${mi(gap)} mi${after ? ` after ${esc(after)}` : " from the start"}.`);
   return out;
 }
 

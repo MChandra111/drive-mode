@@ -20,7 +20,7 @@ Usage:
   python3 scripts/build_loops.py --home "-96.7970,32.7767"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
-Standard library only. A loop costs 3-6 requests (+1 with --home, +1 to name a GPX start town)
+Standard library only. A loop costs 5-8 requests (+1 with --home, +1 to name a GPX start town)
 of TomTom's 2,500 free requests per day.
 """
 from __future__ import annotations
@@ -51,6 +51,7 @@ REVGEO = "https://api.tomtom.com/search/2/reverseGeocode/{lat:.6f},{lng:.6f}.jso
 ALONG = "https://api.tomtom.com/search/2/searchAlongRoute/{query}.json"
 FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
+FUEL_PIECES = ((0, 0.52), (0.48, 1))  # gas is looked up in two open halves (see fuel_along)
 TWISTY_STEPS = (20, 35, 50, 80)  # degrees of sequenced bend per mile for 2, 3, 4, 5 on the 1-5 scale
 SEQUENCE_GAP_M = 300  # a bend counts toward Curves only with another bend this close (see bend_totals)
 BUILD_VERSION = 9  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns; 7: sequenced Curves, jogs; 8: out-and-backs in pieces; 9: only adjacent pieces join)
@@ -432,38 +433,142 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     return data["routes"][0]
 
 
-def fuel_along(coords, key, fetch=http_fetch, log=print):
-    """Gas stations within ~5 min of the route, in driving order: [{name, town, atM, detourS}].
-    None if the search failed (so the app says nothing rather than 'no gas')."""
+def _search_along(coords, query, category, key, fetch, log, what, limit=20):
+    """TomTom Search Along Route for one POI category: raw results within ~5 min of the route, or None."""
     pts = thin(coords, 200)
-    params = {"key": key, "maxDetourTime": FUEL_MAX_DETOUR_S, "limit": 20, "categorySet": FUEL_CATEGORY,
-              "spreadingMode": "auto"}
-    url = ALONG.format(query="petrol%20station") + "?" + urllib.parse.urlencode(params)
+    params = {"key": key, "maxDetourTime": FUEL_MAX_DETOUR_S, "limit": limit, "categorySet": category,
+              "spreadingMode": "plan"}  # "auto" bunches results near the start
+    url = ALONG.format(query=urllib.parse.quote(query)) + "?" + urllib.parse.urlencode(params)
     try:
         data = fetch(url, {"route": {"points": [{"lat": y, "lon": x} for x, y in pts]}})
-    except Exception as e:  # a missing gas list must never cost us a built loop
-        log(f"      gas station search failed ({str(e)[:80]})")
+    except Exception as e:  # a missing list must never cost us a built loop
+        log(f"      {what} search failed ({str(e)[:80]})")
         return None
-    samples = resample(coords, 50)
+    return data.get("results", [])
+
+
+def _on_route(results, coords):
+    """(result, metres along the route) for results within ~5 min of it, in driving order."""
     grid = {}
-    for p, d, _ in samples:
+    for p, d, _ in resample(coords, 50):
         grid.setdefault((int(p[0] / 0.01), int(p[1] / 0.01)), []).append((p, d))
     out = []
-    for r in data.get("results", []):
+    for r in results:
         pos = r.get("position") or {}
         if "lat" not in pos or r.get("detourTime", 0) > FUEL_MAX_DETOUR_S:
             continue
         q = (pos["lon"], pos["lat"])
         cx, cy = int(q[0] / 0.01), int(q[1] / 0.01)
-        near = [(haversine(q, p), d) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for p, d in grid.get((cx + dx, cy + dy), ())]
-        if not near:
-            continue
-        addr = r.get("address") or {}
-        out.append({"name": ((r.get("poi") or {}).get("name") or "Gas station")[:40],
-                    "town": addr.get("municipality") or addr.get("municipalitySubdivision") or "",
-                    "atM": round(min(near)[1]), "detourS": round(r.get("detourTime", 0))})
-    out.sort(key=lambda f: f["atM"])
+        near = [(haversine(q, p), d) for dx in range(-3, 4) for dy in range(-3, 4) for p, d in grid.get((cx + dx, cy + dy), ())]
+        if near:  # up to ~3 km off the road: about a 5 min detour
+            out.append((r, round(min(near)[1])))
+    out.sort(key=lambda x: x[1])
     return out
+
+
+def _town(r):
+    addr = r.get("address") or {}
+    return addr.get("municipality") or addr.get("municipalitySubdivision") or ""
+
+
+def fuel_along(coords, key, fetch=http_fetch, log=print):
+    """Gas stations within ~5 min of the route, in driving order: [{name, town, atM, detourS}].
+    None if the search failed (so the app says nothing rather than 'no gas').
+    Asks about the route in two open halves (2 requests): sent whole, a loop that ends where it starts
+    came back with almost no stations, and 20 results is thin for a long drive."""
+    total = line_length(coords)
+    results = []
+    for a, z in FUEL_PIECES:
+        got = _search_along(segment(coords, total * a, total * z) or coords, "petrol station", FUEL_CATEGORY,
+                            key, fetch, log, "gas station")
+        if got is None:
+            return None
+        results += got
+        time.sleep(0.3)
+    out, seen = [], set()
+    for r, at in _on_route(results, coords):
+        pos = r["position"]
+        k = (round(pos["lat"], 4), round(pos["lon"], 4))
+        if k in seen:  # found by both halves
+            continue
+        seen.add(k)
+        out.append({"name": ((r.get("poi") or {}).get("name") or "Gas station")[:40], "town": _town(r),
+                    "atM": at, "detourS": round(r.get("detourTime", 0))})
+    return out
+
+
+# ---------------------------------------------------------------- pit stops: last gas, food about halfway
+FOOD_CATEGORY = 7315          # TomTom POI category: restaurant
+FOOD_MIN_ROUTE_S = 60 * 60    # only drives of an hour or more get a food stop (and the lookup)
+FOOD_SEARCH = (0.2, 0.8)      # ask TomTom only about this part of the drive...
+FOOD_WINDOW = (0.3, 0.7)      # ...and pick from this part: "about halfway"
+GAS_GAP_M = 40 * 1609.344     # a stretch this long without gas...
+GAS_GAP_S = 45 * 60           # ...or this long in time earns a "last gas" stop
+FAST_FOOD = re.compile(r"fast food|doughnut|donut|ice cream|coffee|snack|bakery|dessert", re.I)
+CHAIN_NAME = re.compile(r"mcdonald|sonic|subway|dairy queen|burger king|wendy'?s|taco bell|whataburger|chick-fil|braum|"
+                        r"pizza hut|domino|papa john|kfc|popeyes|arby|jack in the box|little caesar|church'?s chicken|"
+                        r"starbucks|denny|ihop|applebee|chili'?s|cracker barrel|waffle house|golden corral|panda express|"
+                        r"chipotle|jimmy john|jersey mike|schlotzsky|carl'?s jr|hardee|long john|"
+                        r"golden chick|taco bueno|taco casa|pizza inn|mazzio|del taco|olive garden|outback|"
+                        r"texas roadhouse|buffalo wild|cicis|wingstop|raising cane|freddy|culver|zaxby|"
+                        r"allsup|love'?s travel|pilot travel|flying j|buc-ee|7-eleven|circle k|stripes|valero|shell|exxon|chevron", re.I)
+
+
+def food_tier(r):
+    """0 a local sit-down place, 1 a chain, 2 fast food or a gas-station counter."""
+    poi = r.get("poi") or {}
+    cats = " ".join([*(poi.get("categories") or []),
+                     *(n.get("name", "") for c in poi.get("classifications") or [] for n in c.get("names") or [])])
+    if FAST_FOOD.search(cats) or any(c.get("id") == 7315015 for c in poi.get("categorySet") or []):
+        return 2
+    if poi.get("brands") or CHAIN_NAME.search(poi.get("name", "")):
+        return 1
+    return 0
+
+
+def food_along(coords, time_s, key, fetch=http_fetch, log=print):
+    """Places to eat within ~5 min of the middle part of the route: [{name, town, atM, detourS, tier}].
+    [] for drives under an hour (no request), None if the search failed."""
+    if time_s < FOOD_MIN_ROUTE_S:
+        return []
+    total = line_length(coords)
+    mid = segment(coords, total * FOOD_SEARCH[0], total * FOOD_SEARCH[1])
+    results = _search_along(mid, "restaurant", FOOD_CATEGORY, key, fetch, log, "food")
+    if results is None:
+        return None
+    out = []
+    for r, at in _on_route(results, coords):
+        name = (r.get("poi") or {}).get("name")
+        if name:
+            out.append({"name": name[:40], "town": _town(r), "atM": at,
+                        "detourS": round(r.get("detourTime", 0)), "tier": food_tier(r)})
+    return out
+
+
+def pit_stops(route_doc):
+    """At most two stops worth telling a driver about, in driving order:
+    the last gas before the longest stretch without any (if it's over GAS_GAP_M or GAS_GAP_S),
+    and one food stop about halfway (local places first, then closest to halfway, then least detour)."""
+    total = route_doc.get("lengthM") or line_length(route_doc["coords"])
+    per_m = (route_doc.get("timeS") or total / 15) / total if total else 0
+    out = []
+    fuel = sorted(route_doc.get("fuel") or [], key=lambda f: f["atM"])
+    best = None
+    for i, f in enumerate(fuel):
+        gap = (fuel[i + 1]["atM"] if i + 1 < len(fuel) else total) - f["atM"]
+        if (gap >= GAS_GAP_M or gap * per_m >= GAS_GAP_S) and (best is None or gap > best[0]):
+            best = (gap, f)
+    if best:
+        gap, f = best
+        out.append({"kind": "gas", "name": f["name"], "town": f.get("town", ""), "atM": f["atM"],
+                    "detourS": f.get("detourS", 0), "gapM": round(gap), "gapS": round(gap * per_m)})
+    lo, hi = total * FOOD_WINDOW[0], total * FOOD_WINDOW[1]
+    food = [f for f in route_doc.get("food") or [] if lo <= f["atM"] <= hi]
+    if food:
+        f = min(food, key=lambda f: (f.get("tier", 0), round(abs(f["atM"] / total - 0.5) * 10), f.get("detourS", 0)))
+        out.append({"kind": "food", "name": f["name"], "town": f.get("town", ""), "atM": f["atM"],
+                    "detourS": f.get("detourS", 0)})
+    return sorted(out, key=lambda p: p["atM"])
 
 
 def reverse_geocode(p, key, fetch=http_fetch):
@@ -1170,6 +1275,11 @@ def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
         fuel = fuel_along(coords, key, fetch, log)
         if fuel is not None:
             route_doc["fuel"] = fuel
+        time.sleep(0.3)
+        food = food_along(coords, time_s, key, fetch, log)
+        if food is not None:  # couldn't ask: leave it out, so the next build fills it in
+            route_doc["food"] = food
+        route_doc["pitStops"] = pit_stops(route_doc)
     loop["twisty"] = twisty_score(coords, sections)
     limits = speed_limits(sections, coords)
     if limits:
@@ -1272,6 +1382,33 @@ def fill_stops(loops, fetch=http_fetch, log=print):
     return n
 
 
+def fill_pit_stops(loops, key, fetch=http_fetch, log=print):
+    """Gas, food and pit stops for built drives that don't have food yet, from their saved routes, no rerouting:
+    2 TomTom requests for gas, plus 1 for food on drives of an hour or more.
+    Returns (drives filled, TomTom requests made)."""
+    n = asked = 0
+    for loop in loops:
+        f = ROUTES_DIR / f"{loop['id']}.json"
+        if is_stretch(loop) or not loop.get("routeBuilt") or needs_build(loop) or not f.exists():
+            continue
+        rd = json.loads(f.read_text())
+        if "food" in rd:
+            continue
+        fuel = fuel_along(rd["coords"], key, fetch, log)  # older builds asked about the loop whole: redo
+        asked += len(FUEL_PIECES)
+        if rd.get("timeS", 0) >= FOOD_MIN_ROUTE_S:
+            asked += 1
+        food = food_along(rd["coords"], rd.get("timeS", 0), key, fetch, log)
+        if fuel is None or food is None:
+            continue
+        rd["fuel"], rd["food"] = fuel, food
+        rd["pitStops"] = pit_stops(rd)
+        f.write_text(json.dumps(rd, separators=(",", ":")))
+        n += 1
+        log(f"  {loop['id']}: {len(fuel)} gas station(s), {len(food)} place(s) to eat; pit stops: " + (", ".join(f"{p['kind']} {p['name']}" for p in rd["pitStops"]) or "none"))
+    return n, asked
+
+
 def needs_build(loop):
     return not loop.get("routeBuilt") or loop.get("buildKey") != build_key(loop) \
         or not (ROUTES_DIR / f"{loop['id']}.json").exists() \
@@ -1316,6 +1453,9 @@ def main(argv=None, fetch=http_fetch):
     filled = fill_stops(loops, fetch)
     if filled:
         save()
+    pits, asked = fill_pit_stops(loops, key, fetch)
+    if pits:
+        print(f"Added pit stops to {pits} drive(s) ({asked} TomTom request(s)).")
     retimed = 0
     for loop in stale_times([l for l in loops if l not in todo], home):  # cheap: no rerouting
         retimed += retime(loop, key, home, fetch)
