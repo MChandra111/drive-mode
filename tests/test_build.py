@@ -133,6 +133,8 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertIn("avoid=alreadyUsedRoads", calls[1][0])  # second try: don't reuse roads
         approach = next(u for u, _ in calls if "routeType=fastest" in u)
         self.assertNotIn("avoid=motorways", approach)
+        self.assertNotIn("tollRoads", approach)  # the way to the start may use toll roads
+        self.assertEqual(loop["approachKey"], B.APPROACH_VERSION)
         self.assertEqual((loop["loopMin"], loop["loopMi"], loop["approachMin"]), (25, 11, 117))
         self.assertEqual(len(rd["spurs"]), 1)
         self.assertTrue(any("out and back" in w for w in B.limit_warnings(loop, rd)))
@@ -767,6 +769,48 @@ class GpxTests(unittest.TestCase):
             B.LOOPS_FILE.write_text(json.dumps(out))
             B.main(["--pending"], fetch=fetch)
             self.assertEqual(n["route"], first + 3)  # as-is + no-repeat + one try at the U-turn
+
+
+class ApproachTests(unittest.TestCase):
+    """The drive from home to the start: toll roads allowed, re-timed without rerouting."""
+
+    @staticmethod
+    def fastest(minutes, calls):
+        def fetch(url, body=None):
+            calls.append(url)
+            assert "routeType=fastest" in url and "tollRoads" not in url, url
+            return {"routes": [{"summary": {"lengthInMeters": 50000, "travelTimeInSeconds": minutes * 60}}]}
+        return fetch
+
+    def test_retime_refreshes_the_stretch_bar_and_notes(self):
+        loop = {"id": "stretch-t", "kind": "stretch", "start": list(START), "end": [START[0] + 0.2, START[1]],
+                "approachMin": 100, "approachEndMin": 110, "loopMin": 20, "backMin": 21, "twisty": 5, "qualifies": False,
+                "warnings": ["not shown in the app: 100 min from home (needs 90 or less)", "drives ~1.0 km out and back (via #1), kept: curvy road"]}
+        calls = []
+        self.assertTrue(B.retime(loop, "KEY", [-96.77, 33.15], self.fastest(70, calls), log=lambda *_: None))
+        self.assertEqual(len(calls), 2)  # both ends, nothing rerouted
+        self.assertEqual((loop["approachMin"], loop["approachEndMin"], loop["approachKey"]), (70, 70, B.APPROACH_VERSION))
+        self.assertTrue(loop["qualifies"])
+        self.assertEqual(loop["warnings"], ["drives ~1.0 km out and back (via #1), kept: curvy road"])
+
+    def test_pending_retimes_old_drives_once_without_rebuilding(self):
+        with TempRepo():
+            loop = {"id": "loop-a", "order": 1, "name": "A", "startName": "A", "start": list(START), "via": [[-97.06, 34.49]],
+                    "approachMin": 95, "loopMin": 44, "loopMi": 24, "routeBuilt": True, "stops": [], "warnings": []}
+            loop["buildKey"] = B.build_key(loop)
+            B.ROUTES_DIR.mkdir(parents=True)
+            (B.ROUTES_DIR / "loop-a.json").write_text(json.dumps({"id": "loop-a", "coords": [list(START)]}))
+            B.LOOPS_FILE.write_text(json.dumps({"version": 1, "loops": [loop]}))
+            import os
+            os.environ["TOMTOM_KEY"] = "KEY"
+            calls = []
+            B.main(["--pending", "--home=-96.77,33.15"], fetch=self.fastest(60, calls))
+            out = json.loads(B.LOOPS_FILE.read_text())["loops"][0]
+            self.assertEqual((len(calls), out["approachMin"], out["approachKey"]), (1, 60, B.APPROACH_VERSION))
+            B.main(["--pending", "--home=-96.77,33.15"], fetch=self.fastest(60, calls))  # up to date: no requests
+            self.assertEqual(len(calls), 1)
+            B.main(["--pending"], fetch=self.fastest(60, calls))  # no home: nothing to time
+            self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":
