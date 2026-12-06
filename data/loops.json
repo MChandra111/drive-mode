@@ -1168,7 +1168,26 @@
     ]
    ],
    "blurb": "FM 5 winds south from I-20 at Willow Park through Annetta North, Annetta and Annetta South to Aledo; local riders call it the best curves close to Fort Worth.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 5,
+   "loopMin": 19,
+   "loopMi": 12,
+   "roads": [
+    "FM-5",
+    "FM-1187"
+   ],
+   "stops": [
+    "Rufe Evans Lake",
+    "Lake Mullet"
+   ],
+   "builtAt": "2026-12-06T22:03:20+00:00",
+   "buildKey": "933d0ca539ce",
+   "approachMin": 66,
+   "approachKey": 2,
+   "backMin": 20,
+   "approachEndMin": 64,
+   "qualifies": true,
+   "warnings": []
   }
  ]
 }
