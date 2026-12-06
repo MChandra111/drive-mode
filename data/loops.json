@@ -884,26 +884,28 @@
     2
    ],
    "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore.",
-   "twisty": 2,
-   "loopMin": 62,
-   "loopMi": 44,
+   "twisty": 3,
+   "loopMin": 70,
+   "loopMi": 47,
    "roads": [
     "US-70 E",
     "OK-70A",
     "McDuffee Rd",
-    "Polecat",
-    "Weesie St",
     "Texoma Park Rd",
+    "Park Area 300",
     "Alberta Creek Rd",
-    "US-70 W"
+    "Weesie St",
+    "Polecat"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-06T15:24:17+00:00",
-   "buildKey": "7c84bccec972",
+   "builtAt": "2026-12-06T15:27:32+00:00",
+   "buildKey": "55ca8a2410f9",
    "approachMin": 81,
    "warnings": [
-    "drives ~13.4 km out and back (via #2), kept: you asked to keep it",
-    "drives ~3.9 km out and back (near 33.92916,-96.77858); move that point onto the loop"
+    "drives ~8.2 km out and back (via #1), kept: you asked to keep it",
+    "drives ~2.6 km out and back (via #1), kept: you asked to keep it",
+    "drives ~4.6 km out and back (via #2), kept: you asked to keep it",
+    "drives ~3.9 km out and back (near 33.92912,-96.77858); move that point onto the loop"
    ]
   },
   {
