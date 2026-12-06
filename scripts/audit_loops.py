@@ -23,7 +23,7 @@ Not part of the automatic build: run it by hand. For each drive in data/loops.js
 
 Usage:
   python scripts/audit_loops.py                      # every drive
-  python scripts/audit_loops.py --only loop-argyle   # one or more ids (comma-separated)
+  python scripts/audit_loops.py --only loop-preston  # one or more ids (comma-separated)
   python scripts/audit_loops.py --skip loop-a,loop-b # leave some out
   python scripts/audit_loops.py --offline            # no WorldCover / terrain fetches (cache only)
   python scripts/audit_loops.py --skip <ids> --md docs/drive-audit.md --checked routed.txt
