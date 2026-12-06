@@ -2,13 +2,23 @@
 // detects leaving the route and decides when to speak turn cues.
 // Pure logic (no DOM), so it can be tested in Node and fed simulated fixes.
 
-import { cumulative, projectOnSegment, bearing, angleDiff, haversine, spokenDistance } from "./geo.js";
+import { cumulative, projectOnSegment, bearing, angleDiff, haversine, spokenDistance, M_PER_MI } from "./geo.js";
 
 const lowerFirst = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 
+// A pit stop's name and town, for the drive page and the spoken heads-up.
+export const pitPlace = (p) => (p.town && !p.name.toLowerCase().includes(p.town.toLowerCase()) ? `${p.name} in ${p.town}` : p.name);
+
+// The spoken heads-up for a pit stop (from the build: last gas before a long gap, food about halfway).
+export function pitCue(p, dist) {
+  const where = `in ${spokenDistance(dist)}: ${pitPlace(p)}`;
+  if (p.kind === "gas") return `Last gas for ${Math.max(1, Math.round(p.gapM / M_PER_MI))} miles is ${where}.`;
+  return `Food stop about halfway, ${where}.`;
+}
+
 export class LoopNavigator {
   /**
-   * @param {{coords:number[][], instructions?:object[], timeS?:number}} route
+   * @param {{coords:number[][], instructions?:object[], timeS?:number, pitStops?:object[]}} route
    */
   constructor(route, opts = {}) {
     this.coords = route.coords;
@@ -18,6 +28,7 @@ export class LoopNavigator {
     this.instructions = (route.instructions || [])
       .filter((i) => typeof i.d === "number" && i.msg)
       .sort((a, b) => a.d - b.d);
+    this.pitStops = (route.pitStops || []).filter((p) => typeof p.atM === "number" && p.name);
     this.segBearing = [];
     for (let i = 0; i < this.coords.length - 1; i++) this.segBearing.push(bearing(this.coords[i], this.coords[i + 1]));
     this.opts = { offRouteM: 45, offRouteFixes: 3, backOnM: 30, ...opts };
@@ -30,6 +41,7 @@ export class LoopNavigator {
     this.offCount = 0;
     this.offRoute = false;
     this.spoken = new Map(); // instruction index -> Set of stages spoken
+    this.pitSaid = new Set(); // pit stops already announced
     this.done = false;
   }
 
@@ -146,6 +158,15 @@ export class LoopNavigator {
         state.announce = `In ${spokenDistance(dist)}, ${lowerFirst(ins.msg)}`;
       }
       this.spoken.set(idx, said);
+    }
+    // One heads-up about a mile before a pit stop, unless a turn cue has this fix (it waits for the next).
+    if (!state.announce) {
+      const v = speed ?? 15;
+      const i = this.pitStops.findIndex((p, k) => !this.pitSaid.has(k) && p.atM - along > 100 && p.atM - along <= Math.max(1600, v * 60));
+      if (i >= 0) {
+        this.pitSaid.add(i);
+        state.announce = pitCue(this.pitStops[i], this.pitStops[i].atM - along);
+      }
     }
     return state;
   }
