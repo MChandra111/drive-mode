@@ -1233,7 +1233,25 @@
     ]
    ],
    "blurb": "The riders' Possum Kingdom ride: FM 4 south over the Palo Pinto Mountains to Santo, TX 108 to Strawn, TX 16 north through Metcalf Gap and Brad, FM 2353 past the dam overlook, then TX 337 home.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 2,
+   "loopMin": 135,
+   "loopMi": 114,
+   "roads": [
+    "SE 1st Ave",
+    "US-180 W",
+    "W Bankhead Hwy",
+    "Oak St",
+    "FM-4",
+    "Panama Rd",
+    "Interstate 20",
+    "TX-108"
+   ],
+   "builtAt": "2026-12-06T22:14:19+00:00",
+   "buildKey": "96487369595b",
+   "approachMin": 96,
+   "approachKey": 2,
+   "warnings": []
   }
  ]
 }
