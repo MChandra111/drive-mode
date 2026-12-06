@@ -12,8 +12,9 @@
 - Phase 0 done. **Phase 1 (road discovery) built:** `scripts/discover_roads.py` (PR 11, merged). Run it by hand:
   `python scripts/discover_roads.py --bbox=-98.0,32.75,-96.5,34.0 [--for stretches]` → `discovery/<name>.html` (map), `.geojson`, `.txt` (ranked list). Output and the Overpass/terrain/tree-cover cache (`.cache/discover/`) are gitignored.
 - **Wooded now uses real tree cover** (ESA WorldCover 10 m, read straight from its Cloud-Optimised GeoTIFFs on AWS; PR 12, merged). On the test box the median section is 6% wooded, 12% of sections are 50%+, Park Road 20 is 84%, open Denton County farm roads (FM 1385, FM 428) 6–9%.
-- Next: **Phase 2, ratings capture** (`data/ratings.json`), and/or hand-build loops and stretches from the top discovered sections.
-- **In-town drives pushed out** (PR open): a second town signal, the built-up share of the land within 3 km (WorldCover class 50, water left out), halves the score for every 8 points over 8%. Heron Dr, Comanche Trail, Ridgmar Blvd, Cahoba Dr, White Rock Lake's Lawther Dr and Victory Circle fell from the top 40 to #90–600+; Park Road 20, Preston Bend Rd, Texoma Park Rd and Isle du Bois stay in the top 20.
+- **Phase 2 (ratings capture) built** (PR open): `data/ratings.json` (empty so far) and `scripts/ratings.py`, which adds a section rating from a route plus a mile range or road name (or a discovered section by rank or OSM way id), fills in its coordinates and features, and validates the file. See "How to rate after a drive" below. No in-app prompt yet.
+- Next: **drive and rate** (10–20 sections, a mix of good and bad) so Phase 3 hand-tuning has something to work from; and/or hand-build loops and stretches from the top discovered sections.
+- **In-town drives pushed out** (PR 13, merged): a second town signal, the built-up share of the land within 3 km (WorldCover class 50, water left out), halves the score for every 8 points over 8%. Heron Dr, Comanche Trail, Ridgmar Blvd, Cahoba Dr, White Rock Lake's Lawther Dr and Victory Circle fell from the top 40 to #90–600+; Park Road 20, Preston Bend Rd, Texoma Park Rd and Isle du Bois stay in the top 20.
 - **New drives from discovery** (PRs 15–18 merged, Dec 6): four loops and one stretch around top sections no route covered. Checked against their sections after building: `loop-eisenhower` drives all of Park Road 20 and Cooks Corner/Georgetown (Curves 5); `loop-red-river` all of CR 435, CR 408, CR 471 (Curves 3); `loop-kingston` Texoma Park Rd, Alberta Creek, Little Rd and Shay Cut-Off through to US 377 (Curves 3); `loop-isle-du-bois` the Isle du Bois park road, PW 4153 and CR 2255 (Curves 4); `stretch-cr343` CR 343 + FM 922 (Curves 4, 65 min from home; shows once the 90-min stretch limit is in). They're the first drives to rate in Phase 2.
 - Known gaps in Phase 1: Hills come from AWS Terrain Tiles (SRTM, ~32 m pixels), so road cuts and small rises are smoothed. Lake-community roads on a town's edge (Lake Weatherford's East/West Lake Dr, 12% built) are only mildly penalised. Many Texas county roads are tagged `highway=residential` in OSM and are dropped by the residential rule.
 
@@ -57,6 +58,36 @@ A standalone script (not part of the automatic build) that pulls the road networ
 - Rate **sections**, not whole loops. Start simple: the owner tells Claude after a drive, Claude writes the entries. Later: a quick post-drive prompt in the app ("How was FM 1830? 👍 👎") that saves a file the owner can commit, or "tap a road on the map to rate it".
 - Overrides for what map data can't see: `avoidRoads` / `preferRoads` (bad pavement, a great view). Fixed, never learned away.
 
+#### `data/ratings.json` (built, Phase 2)
+`{"version": 1, "note": "...", "ratings": [entry, ...]}`, written by `scripts/ratings.py` (indent 1, each coordinate list on one line, LF). An entry:
+
+| Field | |
+|---|---|
+| `id` | `"<date>#<n>"`, unique |
+| `date` | day driven, `YYYY-MM-DD` |
+| `source` | `"route"` (a section of a built route) or `"discovery"` (a discovered section not in a route yet) |
+| `route`, `direction` | route ratings only: the loop/stretch id; `"fwd"`/`"rev"` for stretches (required), none for loops |
+| `fromM`, `toM` | route ratings only: whole metres along the route as built then |
+| `buildKey` | route ratings only: the route's `buildKey` from `loops.json` when rated. If it has changed since, `fromM`/`toM` may be off (`check` warns); the coordinates still hold |
+| `road` | the road name asked for, or the discovered section's name (optional) |
+| `coords` | the section's line, `[[lng, lat], ...]`, 5 decimals: what the rating is really about, so it survives rebuilds |
+| `osmWays` | OSM way ids: required for discovery ratings; on route ratings, the ways of any discovered sections that match it |
+| `score` | 1–5 (1 never again, 3 fine, 5 the reason to go) |
+| `why`, `tags` | free text; lower-case-hyphenated tags |
+| `features` | `miles, degPerMi, curves, curvyMi, longestRunMi, wooded, builtUp, hillsFtPerMi, reliefFt, sideStreetsPerMi, townJunctions` (null when not available) |
+| `featuresFrom` | where they came from: `route` (geometry), `worldcover`, `terrain`, `discovery` (matched discovered sections; the only source of side streets and town junctions for route ratings) |
+
+Suggested tags (free to add more): `sweepers`, `tight`, `rhythm`, `hills`, `wooded`, `open`, `view`, `water`, `residential`, `town`, `traffic`, `stop-signs`, `rough-pavement`, `straight`, `boring`.
+
+#### How to rate after a drive
+The owner tells Claude how it went ("Argyle: FM 1830 was great, 5, the climb and sweepers; Copper Canyon streets a 1, stop signs"). Claude:
+1. Finds each section: by road name from the route's turn list, or by miles along the route (`#/drive/<id>/sim` or the route file to check where). If a road comes up twice, the script lists the mile ranges; pick one with `--nth`.
+2. Adds one rating per section the owner mentioned (rate what they talked about, don't invent scores for the rest):
+   `python scripts/ratings.py add --route loop-argyle --road "FM 1830" --score 5 --why "climb and sweepers" --tags hills,sweepers`
+   `python scripts/ratings.py add --route loop-argyle --miles 8.3-10 --score 1 --why "subdivision streets, stop signs" --tags residential,stop-signs`
+   Stretches: add `--rev` for the way back. A discovered road: `--discovery discovery/<name>.geojson --rank N` (or `--way <OSM id>`). `--dry-run` shows the entry first; `--offline` skips WorldCover/terrain.
+3. Runs `python scripts/ratings.py list` and `check`, reads the list back to the owner in a line or two, and commits `data/ratings.json` (PR as usual).
+
 ### 3. Hand-tuning (first ~10–20 ratings)
 Too little data to fit anything. Each rating with a "why" → Claude adjusts weights/rules and explains the change here. Re-score all routes after each change and record which ratings it now agrees with.
 
@@ -81,6 +112,7 @@ Search for loops that chain high-scoring sections with the shortest connectors, 
 - How to show it in the app: "Curvy for 7 of 20 mi" and curvy sections drawn in a different colour were proposed; not built yet.
 
 ## Log
+- **2026-12-06:** Phase 2, ratings capture, built. `data/ratings.json` (schema above, empty) and `scripts/ratings.py` (`add`, `list`, `check`; standard library). A route rating stores the section's own coordinates as well as metres along the route and the route's `buildKey`, so ratings outlive rebuilds. Features reuse `discover_roads.py`: bend per mile and curvy runs from the coordinates, wooded and built-up from WorldCover, hills from terrain tiles (all reachable locally from Python; checked on the FM 455 stretch back the other way: 90 deg/mi, 19% wooded, 79 ft/mi), and side streets / town junctions borrowed from matching `discovery/*.geojson` sections (within 30 m along 80% of their length), since a TomTom route has no OSM node ids. `discover_roads.py` now writes each section's `osmWays` to its GeoJSON so a discovered road can be rated by way id (rerun it to refresh older `discovery/` files). Road names match on street or route number (`FM 455` finds `W White St` signed FM-455). 18 new tests.
 - **2026-12-06:** Owner raised the stretch drive-to limit from 60 to 90 min (`STRETCH_APPROACH_MAX`), so `stretch-cr343` (65 min) shows. Owner asked whether "park" means we now favour stops: no, the parks are just where the curvy roads are (Park Road 20, Isle du Bois, PW 4153); the target is still the drive itself. Stops only steer the route.
 - **2026-12-06:** Re-checked Kingston after PR 18 (owner chose to merge it): Texoma Park Rd north via Park Area 300, Alberta Creek, Little Rd, Shay Cut-Off through to US 377; Curves 3, 70 min. All out-and-backs are the kept ones, plus a 3.9 km bit of Enos Rd near Little Rd.
 - **2026-12-06:** Re-checked after PR 17. PW 4153 now 100% both sections; Kingston drives Shay Cut-Off through to US 377 (100%), but the U-turn rule moved the Texoma Park Rd north stop back to the junction this time (it was kept as a curvy road last build), so that half is 0% and Curves fell to 2. Builds aren't stable for out-and-backs the rule decides itself; PR 18 adds via 1 to `keepOutAndBack`. Lesson: mark every intended out-and-back kept, curvy or not.
