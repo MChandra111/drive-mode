@@ -59,6 +59,14 @@ const ratingStore = {
   all: () => store.get("dm-ratings", []),
   set: (list) => store.set("dm-ratings", list),
 };
+// Drives that ended without ratings, newest first: the list page asks "Rate the roads on …?" once.
+const unrated = {
+  all: () => store.get("dm-unrated", []),
+  add(l) { if (!RT.ratedSince(ratingStore.all(), { id: l.id, rev: l.rev, at: Date.now() }, isStretch(l))) store.set("dm-unrated", RT.addReminder(unrated.all(), { id: l.id, rev: l.rev })); },
+  clear: (l) => store.set("dm-unrated", RT.clearReminder(unrated.all(), l)),
+  dismiss: (d) => store.set("dm-unrated", RT.dismissReminder(unrated.all(), d)),
+  pick() { return RT.pickReminder(unrated.all(), ratingStore.all(), (id) => { const l = loops.find((x) => x.id === id); return l ? isStretch(l) : null; }); },
+};
 const fmtClock = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const fmtDay = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 const fmtAgo = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
@@ -196,6 +204,24 @@ function wireResume() {
   $("#resumeX").onclick = () => { savedDrive.clear(); $("#resume").remove(); };
 }
 
+// ---------------------------------------------------------------- "rate your last drive" banner
+// Shown on the list page for the newest drive that ended without ratings (not while a drive can be continued).
+const drovewhen = (ms) => { const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5); return days < 1 ? "today" : days < 2 ? "yesterday" : `on ${fmtDay(ms)}`; };
+function remindHtml() {
+  const d = !savedDrive.get() && unrated.pick();
+  const found = d && loops.find((x) => x.id === d.id);
+  const l = found && oriented(found, !!d.rev);
+  if (!l) return "";
+  return `<div class="resume remind" id="remind"><div class="txt"><b>Rate the roads on ${esc(l.name)}${isStretch(l) ? ` toward ${esc(l.endName)}` : ""}?</b><span>You drove it ${drovewhen(d.at)}. A tap or two per road helps pick better drives.</span></div>
+    <button class="btn gold" id="remindGo">Rate</button><button class="x" id="remindX" aria-label="Not now">×</button></div>`;
+}
+function wireRemind() {
+  const d = $("#remind") && unrated.pick();
+  if (!d) return;
+  $("#remindGo").onclick = () => go(`#/rate/${d.id}${d.rev ? "/rev" : ""}`);
+  $("#remindX").onclick = () => { unrated.dismiss(d); $("#remind").remove(); };
+}
+
 // ---------------------------------------------------------------- list view
 function sliderLabel(v, kind) {
   if (v >= 180) return kind === "loop" ? "any" : "any (up to ~3 h)";
@@ -207,7 +233,7 @@ function renderList() {
   app.innerHTML = `
   <div class="page">
     <div class="bar"><h1>Drive mode</h1></div>
-    ${resumeHtml()}
+    ${resumeHtml()}${remindHtml()}
     ${pickHtml()}
     <div class="seg tabs" id="tab" role="tablist">
       <button data-v="loops" role="tab" aria-pressed="${settings.tab !== "stretches"}">Loops</button>
@@ -298,6 +324,7 @@ function renderList() {
   });
   if (settings.sort === "near") locate(); else draw();
   wireResume();
+  wireRemind();
   wirePick();
 
   $("#cards").addEventListener("click", async (e) => {
@@ -728,6 +755,7 @@ async function renderRate(loop) {
       const tags = [...card.querySelectorAll(".rtags [aria-pressed=true]")].map((b) => b.dataset.tag);
       const r = RT.makeRating({ loop, section: s, score: +pressed.dataset.score, tags, why: card.querySelector("input").value, date: today, coords: RT.sectionCoords(route.coords, s.fromM, s.toM) });
       ratingStore.set(RT.upsert(ratingStore.all(), r));
+      unrated.clear(loop);
     }
     refreshRatingsOpt();
   };
@@ -906,6 +934,7 @@ async function renderDrive(loop, sim) {
       if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
       // Drove some of it: straight on to rating the roads while they're fresh. Replace the drive in history, so Back doesn't reopen it.
       const drove = !sim && !route.fallback && (nav.maxAlong ?? 0) >= RT.MIN_SECTION_M;
+      if (drove) unrated.add(loop); // in case the rating page gets skipped
       return swap(`#/${drove ? "rate" : "loop"}/${dirPath(loop)}`);
     }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
@@ -1037,7 +1066,7 @@ async function renderDrive(loop, sim) {
 
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
-      if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); }
+      if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); if (!route.fallback) unrated.add(loop); }
       if (!finished && !route.fallback) $("#rateBtn").classList.remove("hidden");
       if (!finished) { finished = true; speak(isStretch(loop) ? `End of the stretch. You're in ${loop.endName}.` : isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
       set("done", FLAG, isStretch(loop) ? "Stretch complete" : isLoop(loop) ? "Loop complete" : "Route complete",
