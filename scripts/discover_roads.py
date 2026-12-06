@@ -13,9 +13,10 @@ What it does:
      (trees alongside, from ESA WorldCover 10 m land cover; OSM landuse=forest / natural=wood if
      that can't be reached) and how hilly it is (climb and descent per mile from
      free terrain tiles, AWS Terrain Tiles / SRTM), plus two town signals: road junctions nearby
-     and the built-up share of the land within 3 km (WorldCover again).
+     and the built-up share of the land within 3 km (WorldCover again), and interesting stops
+     within 1 km (named parks and protected areas, lakes, viewpoints, marinas; OSM, cached per tile).
   4. Ranks them, favouring wooded and hilly roads at similar curviness (the owner's standing
-     preference, docs/taste-model.md), and writes a ranked list, GeoJSON and a map to view.
+     preference, docs/taste-model.md), with a small nudge for stops nearby, and writes a ranked list, GeoJSON and a map to view.
 
 Usage:
   python scripts/discover_roads.py --bbox=-97.8,33.0,-96.6,33.9
@@ -48,8 +49,9 @@ from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_loops import (OVERPASS, SEQUENCE_GAP_M, TWISTY_STEPS, bend_totals, bends,  # noqa: E402
-                         haversine, line_length, resample)
+from build_loops import (OVERPASS, SEQUENCE_GAP_M, STOP_JUNK_NAME, STOP_RANK, STOP_TAG_FILTERS, TWISTY_STEPS,  # noqa: E402
+                         bend_totals, bends, haversine, line_length, resample, stop_big_enough, stop_kind,
+                         stop_label, thin)
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "discover"
@@ -96,6 +98,11 @@ TOWN_HALF = 20                     # every this many more halves the score
 BUILT_FREE = 0.08                  # built-up share of the land within 3 km: country 0-6%, Park Road 20 3%
 BUILT_HALF = 0.08                  # every this much more halves the score (Ridgmar Blvd 45% -> /40)
 W_WOODED = 0.6                     # bonus multiplier at 100% wooded
+W_STOPS = 0.15                     # small bonus for interesting stops nearby (parks, lakes...): the drive comes first
+STOPS_FULL = 3                     # this many different stops within STOPS_NEAR_M earn the whole bonus
+STOPS_NEAR_M = 1000                # a stop counts when the road passes this close (or runs through the park)
+STOPS_STEP_M = 250                 # road samples for the stops check
+STOPS_SIMPLIFY_M = 50              # stop outlines are cached thinned to this spacing
 W_HILLS = {"loops": 0.6, "stretches": 1.2}  # hills count double for stretches (fun both ways)
 
 
@@ -182,13 +189,55 @@ def woods_query(t):
             f'relation[landuse=forest]{b};relation[natural=wood]{b};);out body geom;')
 
 
-def cached_tile(kind, t, query, refresh=False, log=print):
+def stops_query(t, margin=0.012):
+    """Interesting stops (named parks and protected areas, lakes, viewpoints, marinas: the tags the
+    builder's stops use) in a tile plus ~1 km round it, so a road at the tile's edge sees them too."""
+    w, s, e, n = t
+    b = f"({s - margin:.4f},{w - margin:.4f},{n + margin:.4f},{e + margin:.4f})"
+    return "[out:json][timeout:180];(" + "".join(f"nwr{f}{b};" for f in STOP_TAG_FILTERS) + ");out geom;"
+
+
+def compact_stops(data):
+    """Overpass stop features -> what the stops check needs, small enough to cache (Lake Texoma's
+    outline alone is 45k points): kind, name, outlines thinned to ~50 m, and park rings for 'inside'."""
+    out = []
+    for el in data["elements"]:
+        t = el.get("tags", {})
+        kind = stop_kind(t)
+        if not kind:
+            continue
+        if el["type"] == "node":
+            lines = [[(el["lon"], el["lat"])]]
+        elif el["type"] == "way":
+            lines = [[(p["lon"], p["lat"]) for p in el.get("geometry", []) if p]]
+        else:
+            lines = [[(p["lon"], p["lat"]) for p in m["geometry"] if p] for m in el.get("members", [])
+                     if m.get("type") == "way" and m.get("geometry")]
+        lines = [l for l in lines if l]
+        if not lines:
+            continue
+        xs, ys = [p[0] for l in lines for p in l], [p[1] for l in lines for p in l]
+        bb = (min(xs), min(ys), max(xs), max(ys))
+        if not stop_big_enough(kind, None if el["type"] == "node" else bb):
+            continue
+        r5 = lambda line: [[round(x, 5), round(y, 5)] for x, y in thin(line, STOPS_SIMPLIFY_M)]
+        rings = []
+        if kind == "park" and el["type"] != "node":
+            rings = [[[r5(r) for r in o], [r5(r) for r in i]] for o, i, _ in woods_polygons([el])]
+        out.append({"id": f"{el['type'][0]}{el['id']}", "kind": kind, "name": stop_label(kind, t),
+                    "lines": [r5(l) for l in lines], "rings": rings})
+    return {"elements": out}
+
+
+def cached_tile(kind, t, query, refresh=False, log=print, compact=None):
     CACHE.mkdir(parents=True, exist_ok=True)
     f = CACHE / f"{kind}_{t[0]}_{t[1]}_{t[2]}_{t[3]}.json"
     if f.exists() and not refresh:
         return json.loads(f.read_text(encoding="utf-8"))
     log(f"  fetching {kind} {t}", flush=True)
     data = overpass(query)
+    if compact:
+        data = compact(data)
     f.write_text(json.dumps(data), encoding="utf-8")
     return data
 
@@ -386,13 +435,78 @@ class WoodsIndex:
                 for gy in range(int(math.floor(y0 / self.CELL)), int(math.floor(y1 / self.CELL)) + 1):
                     self.grid.setdefault((gx, gy), []).append(k)
 
-    def contains(self, pt):
+    def which(self, pt):
+        """Indexes of the polygons that contain pt."""
         for k in self.grid.get((int(math.floor(pt[0] / self.CELL)), int(math.floor(pt[1] / self.CELL))), ()):
             outer, inner, (x0, y0, x1, y1) = self.polys[k]
             if x0 <= pt[0] <= x1 and y0 <= pt[1] <= y1:
                 if any(in_ring(pt, r) for r in outer) and not any(in_ring(pt, r) for r in inner):
-                    return True
-        return False
+                    yield k
+
+    def contains(self, pt):
+        return next(self.which(pt), None) is not None
+
+
+class StopsIndex:
+    """Which stops (compact_stops entries) lie within STOPS_NEAR_M of a point, or contain it (parks)."""
+    CELL = 0.012  # ~1.1 km north-south, ~1.1 km east-west at 33 N: the 3x3 cells round a point cover 1 km
+
+    def __init__(self, stops):
+        self.stops, self.segs, seen = [], {}, set()
+        for st in stops:
+            if st["id"] in seen or (st["kind"] in ("park", "lake") and STOP_JUNK_NAME.search(st["name"])):
+                continue  # (names are re-checked so a cache from an older filter still obeys the current one)
+            seen.add(st["id"])
+            k = len(self.stops)
+            self.stops.append(st)
+            for line in st["lines"]:
+                pairs = zip(line, line[1:]) if len(line) > 1 else [(line[0], line[0])]
+                for a, b in pairs:
+                    for cell in self._cells(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])):
+                        self.segs.setdefault(cell, []).append((k, a, b))
+        self.parks = WoodsIndex([(o, i, (min(p[0] for r in o for p in r), min(p[1] for r in o for p in r),
+                                         max(p[0] for r in o for p in r), max(p[1] for r in o for p in r)))
+                                 for st in self.stops for o, i in st["rings"]])
+        self.park_of = [k for k, st in enumerate(self.stops) for _ in st["rings"]]
+
+    def _cells(self, x0, y0, x1, y1):
+        c = self.CELL
+        return [(gx, gy) for gx in range(math.floor(x0 / c), math.floor(x1 / c) + 1)
+                for gy in range(math.floor(y0 / c), math.floor(y1 / c) + 1)]
+
+    def near(self, pt, found, radius_m=STOPS_NEAR_M):
+        """Add to `found` the index of every stop within radius_m of pt (skipping ones already found)."""
+        x, y = pt
+        kx, ky = 111320 * math.cos(math.radians(y)), 110540
+        gx, gy = math.floor(x / self.CELL), math.floor(y / self.CELL)
+        r2 = radius_m * radius_m
+        for cx in (gx - 1, gx, gx + 1):
+            for cy in (gy - 1, gy, gy + 1):
+                for k, a, b in self.segs.get((cx, cy), ()):
+                    if k in found:
+                        continue
+                    ax, ay, bx, by = (a[0] - x) * kx, (a[1] - y) * ky, (b[0] - x) * kx, (b[1] - y) * ky
+                    dx, dy = bx - ax, by - ay
+                    L = dx * dx + dy * dy
+                    u = 0.0 if L == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / L))
+                    px, py = ax + u * dx, ay + u * dy
+                    if px * px + py * py <= r2:
+                        found.add(k)
+        for j in self.parks.which(pt):
+            found.add(self.park_of[j])
+
+
+def stops_near(coords, index, step=STOPS_STEP_M):
+    """Names of the different stops along a section, best kinds first."""
+    found = set()
+    for p, _, _ in resample(coords, step):
+        index.near(p, found)
+    names = {}
+    for k in found:
+        st = index.stops[k]
+        name = st["name"].split(" - ")[0].strip() if st["kind"] == "park" else st["name"]  # park units: one park
+        names.setdefault(name.lower(), (STOP_RANK[st["kind"]], name))
+    return [n for _, n in sorted(names.values())]
 
 
 def wooded_share(coords, index, step=SAMPLE_M):
@@ -755,12 +869,13 @@ def curves_rating(deg_per_mile):
     return 1 + sum(deg_per_mile >= t for t in TWISTY_STEPS)
 
 
-def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None, trees=None):
+def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None, trees=None, stops=None):
     """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi,
     wooded (0-1: share with trees alongside from `trees`, a TreeCover, else share in OSM `woods`),
     hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
     townJunctions (road junctions nearby: a town signal), builtUp (0-1: built-up share of the land
-    within BUILT_RADIUS_M, from `trees`: the other town signal)."""
+    within BUILT_RADIUS_M, from `trees`: the other town signal), stops (names of parks, lakes, viewpoints
+    and marinas within STOPS_NEAR_M, from `stops`, a StopsIndex)."""
     c = sec["coords"]
     m = line_length(c)
     deg, miles = bend_totals(c)
@@ -780,6 +895,7 @@ def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None
     sec["townJunctions"] = round(town_density(c, town_grid), 1) if town_grid is not None else None
     if side_nodes is not None and m > 0:
         sec["sideStreetsPerMi"] = round(sum(n in side_nodes for n in sec.get("nodes", [])) / (m / 1609.344), 1)
+    sec["stops"] = stops_near(c, stops) if stops is not None else None
     sec["hillsFtPerMi"] = sec["reliefFt"] = None
     if terrain and m > 0:
         els = [terrain.elevation(*p) for p, _, _ in resample(c, SAMPLE_M)]
@@ -797,7 +913,8 @@ def rank_score(sec, mode="loops"):
     like Argyle's Copper Canyon streets) divide the score: 1x up to MAZE_FREE_PER_MI, then halved
     for every MAZE_HALF_PER_MI more. Town roads are divided the same way, on two signals: many road
     junctions nearby, and built-up land within a few km (which catches leafy lakeside streets in
-    town that have few junctions because the lake fills half the map)."""
+    town that have few junctions because the lake fills half the map). Interesting stops nearby (a state
+    park, a lake, a viewpoint) add a small bonus, well below woods and hills: the drive comes first."""
     twist = min(sec["degPerMi"] / TWIST_FULL_DEG_MI, 1.5) * min(sec["miles"] / TRUST_MI, 1.0)
     run = min(sec["longestRunMi"] / RUN_FULL_MI, 1.0)
     curve = W_TWIST * twist + W_RUN * run
@@ -806,7 +923,8 @@ def rank_score(sec, mode="loops"):
     maze = max(0.0, (sec.get("sideStreetsPerMi") or 0.0) - MAZE_FREE_PER_MI) / MAZE_HALF_PER_MI
     town = max(0.0, (sec.get("townJunctions") or 0.0) - TOWN_FREE) / TOWN_HALF
     town += max(0.0, (sec.get("builtUp") or 0.0) - BUILT_FREE) / BUILT_HALF
-    return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills) / 2 ** (maze + town), 3)
+    stops = min(len(sec.get("stops") or ()) / STOPS_FULL, 1.0)
+    return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills + W_STOPS * stops) / 2 ** (maze + town), 3)
 
 
 # ---------------------------------------------------------------- output
@@ -824,17 +942,19 @@ def to_geojson(secs):
 
 def text_table(secs, n=40):
     lines = [f"{'#':>3}  {'score':>5}  {'mi':>5}  {'deg/mi':>6}  {'curvy mi':>8}  {'run mi':>6}  "
-             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  {'built':>5}  road",
-             "-" * 119]
+             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  {'built':>5}  {'stops':>5}  road",
+             "-" * 126]
     for i, s in enumerate(secs[:n], 1):
         wd = "-" if s["wooded"] is None else f"{s['wooded'] * 100:.0f}%"
         ss = "-" if s.get("sideStreetsPerMi") is None else f"{s['sideStreetsPerMi']:.0f}"
         hl = "-" if s["hillsFtPerMi"] is None else f"{s['hillsFtPerMi']:.0f}"
         bu = "-" if s.get("builtUp") is None else f"{s['builtUp'] * 100:.0f}%"
+        st = "-" if s.get("stops") is None else str(len(s["stops"]))
+        near = f"  near: {', '.join(s['stops'][:4])}" if s.get("stops") else ""
         lat, lng = s["coords"][len(s["coords"]) // 2][1], s["coords"][len(s["coords"]) // 2][0]
         lines.append(f"{i:>3}  {s['score']:>5.2f}  {s['miles']:>5.1f}  {s['degPerMi']:>6.0f}  {s['curvyMi']:>8.1f}  "
-                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {bu:>5}  {' / '.join(s['names'][:2])}  "
-                     f"[{lat:.4f}, {lng:.4f}]")
+                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {bu:>5}  {st:>5}  {' / '.join(s['names'][:2])}  "
+                     f"[{lat:.4f}, {lng:.4f}]{near}")
     return "\n".join(lines)
 
 
@@ -850,12 +970,12 @@ MAP_HTML = """<!doctype html>
  ol{margin:0;padding:0 0 20px 0;list-style:none} li{padding:8px 12px;border-top:1px solid #222;cursor:pointer}
  li:hover,li.on{background:#1d2a3a} .n{color:#8ab4f8;font-weight:600} .m{color:#aaa;font-size:12px}
  .chip{display:inline-block;padding:0 5px;border-radius:4px;margin-right:4px;font-size:11px;background:#333}
- .w{background:#1f4d2b} .h{background:#4d3b1f}
+ .w{background:#1f4d2b} .h{background:#4d3b1f} .s{background:#1f3b4d}
  .maplibregl-popup-content{color:#111;font-size:13px}
  @media (max-width:700px){#wrap{flex-direction:column}#side{width:auto;height:45%}}
 </style></head><body><div id="wrap"><div id="map"></div><div id="side">
 <h1>Best road sections: __TITLE__</h1>
-<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share of the road with trees alongside (ESA WorldCover 10 m); hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision); built = built-up share of the land within 3 km (high = town).</p>
+<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share of the road with trees alongside (ESA WorldCover 10 m); hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision); built = built-up share of the land within 3 km (high = town); stops = named parks, lakes, viewpoints and marinas within 1 km (a small bonus).</p>
 <ol id="list"></ol></div></div>
 <script>
 const data = __DATA__;
@@ -866,7 +986,8 @@ const fmt = p => `<b>#${p.rank} ${p.name}</b><br>${p.miles} mi · ${p.degPerMi} 
   + `curvy ${p.curvyMi} mi, longest run ${p.longestRunMi} mi<br>`
   + `wooded ${p.wooded == null ? '–' : Math.round(p.wooded * 100) + '%'} · hills ${p.hillsFtPerMi == null ? '–' : Math.round(p.hillsFtPerMi) + ' ft/mi'}`
   + ` (relief ${p.reliefFt == null ? '–' : p.reliefFt + ' ft'})<br>`
-  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · built ${p.builtUp == null ? '–' : Math.round(p.builtUp * 100) + '%'} · score ${p.score}`;
+  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · built ${p.builtUp == null ? '–' : Math.round(p.builtUp * 100) + '%'} · score ${p.score}`
+  + (p.stops && p.stops.length ? `<br>stops nearby: ${p.stops.join(', ')}` : '');
 map.on('load', () => {
   map.addSource('s', {type: 'geojson', data});
   map.addLayer({id: 'casing', type: 'line', source: 's', paint: {'line-color': '#000', 'line-width': 7, 'line-opacity': 0.5}});
@@ -884,7 +1005,8 @@ data.features.slice(0, 150).forEach(f => {
   const p = f.properties, li = document.createElement('li');
   li.innerHTML = `<span class="n">#${p.rank}</span> ${p.name}<div class="m">${p.miles} mi · ${p.degPerMi} deg/mi · run ${p.longestRunMi} mi `
     + (p.wooded >= 0.3 ? `<span class="chip w">wooded ${Math.round(p.wooded * 100)}%</span>` : '')
-    + (p.hillsFtPerMi >= 60 ? `<span class="chip h">hills ${Math.round(p.hillsFtPerMi)}</span>` : '') + `</div>`;
+    + (p.hillsFtPerMi >= 60 ? `<span class="chip h">hills ${Math.round(p.hillsFtPerMi)}</span>` : '')
+    + (p.stops && p.stops.length ? `<span class="chip s">${p.stops.length} stop${p.stops.length > 1 ? 's' : ''}</span>` : '') + `</div>`;
   li.onclick = () => {
     const c = f.geometry.coordinates, b = c.reduce((b, x) => b.extend(x), new maplibregl.LngLatBounds(c[0], c[0]));
     map.fitBounds(b, {padding: 80, maxZoom: 14}); show(p, c[Math.floor(c.length / 2)]);
@@ -929,6 +1051,7 @@ def main(argv=None):
     ap.add_argument("--no-terrain", action="store_true", help="skip elevation (no hills score)")
     ap.add_argument("--no-trees", action="store_true", help="skip WorldCover tree cover (wooded from OSM woods)")
     ap.add_argument("--no-woods", action="store_true", help="skip the OSM woods query (the fallback)")
+    ap.add_argument("--no-stops", action="store_true", help="skip interesting stops (parks, lakes, viewpoints)")
     ap.add_argument("--refresh", action="store_true", help="ignore the Overpass cache")
     a = ap.parse_args(argv)
 
@@ -960,6 +1083,11 @@ def main(argv=None):
         woods = WoodsIndex(woods_polygons(wood_els)) if wood_els else None
         if woods:
             print(f"{len(woods.polys)} wood/forest areas")
+    stops = None
+    if not a.no_stops:
+        stops = StopsIndex([el for t in ts for el in
+                            cached_tile("stops", t, stops_query(t), a.refresh, compact=compact_stops)["elements"]])
+        print(f"{len(stops.stops)} interesting stops (parks, lakes, viewpoints, marinas)")
     terrain = None
     if not a.no_terrain:
         terrain = Terrain()
@@ -971,10 +1099,10 @@ def main(argv=None):
             terrain = None
     for k, s in enumerate(secs):
         try:
-            score_section(s, woods, terrain, side_nodes, town_grid, trees)
+            score_section(s, woods, terrain, side_nodes, town_grid, trees, stops)
         except (RuntimeError, ValueError, OSError) as e:  # a terrain or tree-cover tile we couldn't get
             print(f"  section {k}: no terrain/trees ({e})")
-            score_section(s, woods, None, side_nodes, town_grid)
+            score_section(s, woods, None, side_nodes, town_grid, None, stops)
         s["score"] = rank_score(s, a.mode)
     secs.sort(key=lambda s: -s["score"])
 
