@@ -200,6 +200,7 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 /* ---------- chips: twistiness, driven ---------- */
 .chip.twisty i { font-style: normal; letter-spacing: 1px; color: var(--accent); margin-left: 2px; }
 .chip.twisty s { text-decoration: none; opacity: .3; }
+.chip.saved { background: transparent; border: 1px solid var(--muted); color: var(--muted); padding: 4px 8px; }
 .chip.done { background: transparent; border: 1px solid var(--ok); color: var(--ok); padding: 4px 8px; }
 :root[data-theme="night"] .chip.done { border-color: #6fae7b; color: #8fcf9a; }
 
