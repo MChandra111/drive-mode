@@ -365,6 +365,160 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertEqual(w, ["uses ~2.0 km of toll road"])
 
 
+class JogTests(unittest.TestCase):
+    """The route leaving a road to loop round a block and coming straight back to it."""
+
+    @staticmethod
+    def jogged():
+        # East 15 km, then up a side street, along and back down to the same road 100 m on, then east 15 km.
+        return path([(15000, 0, 150), (0, 300, 12), (100, 0, 4), (0, -300, 12), (15000, 0, 150)])
+
+    def test_jog_found(self):
+        js = B.jogs(self.jogged())
+        self.assertEqual(len(js), 1)
+        a, z = js[0]
+        self.assertAlmostEqual(a, 15000, delta=200)
+        self.assertAlmostEqual(z, 15700, delta=200)
+        self.assertEqual(B.jogs(path([(30000, 0, 300)])), [])
+
+    def test_out_and_back_is_not_also_a_jog(self):
+        found = B.uturns(synthetic_points(), [])
+        self.assertEqual(len(found), 1)
+        self.assertFalse(found[0].get("jog"))
+
+    def test_stop_in_a_jog_moves_onto_the_road(self):
+        coords = self.jogged()
+        stop = [START[0] + 15050 * DLNG, START[1] + 300 * DLAT]  # the pin at the top of the block
+        pts = [list(START), stop, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        moves, kept = B._uturn_moves(pts, parsed)
+        self.assertIn(1, moves)
+        self.assertLess(abs(moves[1][1] - START[1]) / DLAT, 5)  # back on the main road
+        self.assertEqual(B._jog_pins(pts, parsed), [])  # explained by the stop: no extra pin
+
+    def test_unexplained_jog_gets_a_pin_on_the_road(self):
+        coords = self.jogged()
+        far = [START[0] + 25000 * DLNG, START[1]]
+        pts = [list(START), far, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        pins = B._jog_pins(pts, parsed)
+        self.assertEqual(len(pins), 1)
+        at, pin = pins[0]
+        self.assertEqual(at, 1)  # before the stop at 25 km
+        self.assertLess(abs(pin[1] - START[1]) / DLAT, 5)
+        self.assertAlmostEqual((pin[0] - START[0]) / DLNG, 15050, delta=150)
+
+        asked = []
+        straight = path([(30100, 0, 301)])
+        def ask(trial):
+            asked.append(trial)
+            return tt_route(straight)["routes"][0]
+        best = B.avoid_uturns(pts, parsed, ask, log=lambda *_: None)
+        self.assertEqual(len(asked[0]), 4)  # the pin went in
+        self.assertEqual(B.jogs(best[0]), [])
+
+    def test_small_pull_in_is_a_jog(self):
+        # Off the road into a lot or side street, round and straight back on 20 m further along.
+        coords = path([(10000, 0, 100), (0, 100, 4), (20, 0, 1), (0, -100, 4), (10000, 0, 100)])
+        js = B.jogs(coords)
+        self.assertEqual(len(js), 1)
+        self.assertLess(js[0][1] - js[0][0], 400)
+
+    def test_cul_de_sac_pull_in_moves_the_stop(self):
+        # 120 m up a cul-de-sac, round the bulb, back out the way you came.
+        bulb = [[START[0] + 10000 * DLNG + 25 * math.sin(a / 12 * 2 * math.pi) * DLNG,
+                 START[1] + 145 * DLAT - 25 * math.cos(a / 12 * 2 * math.pi) * DLAT] for a in range(13)]
+        coords = path([(10000, 0, 100), (0, 120, 6)]) + bulb[1:] + path([(0, -120, 6), (10000, 0, 100)], start=bulb[-1])[1:]
+        stop = [START[0] + 10000 * DLNG, START[1] + 160 * DLAT]
+        pts = [list(START), stop, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        self.assertTrue(B.uturns(coords, []))
+        moves, _ = B._uturn_moves(pts, parsed)
+        self.assertIn(1, moves)
+        self.assertLess(abs(moves[1][1] - START[1]) / DLAT, 5)  # on the main road
+
+    def test_roundabout_back_counts_as_a_u_turn(self):
+        coords = path([(20000, 0, 200)])
+        found = B.uturns(coords, [{"d": 9000, "maneuver": "ROUNDABOUT_BACK", "msg": "At the roundabout go back"}])
+        self.assertEqual([u["tipM"] for u in found], [9000])
+
+    def test_isolated_bends_are_not_curvy(self):
+        # A straight road with one 30-degree dogleg every 1.5 km: bends, but never one after another.
+        moves = []
+        for _ in range(10):
+            moves += [(1500, 0, 15), (200, 115, 4), (200, -115, 4)]
+        self.assertEqual(B.twisty_score(path(moves)), 1)
+
+
+class StretchTests(unittest.TestCase):
+    def _stretch(self, **kw):
+        return {"id": "stretch-t", "kind": "stretch", "isLoop": False, "name": "T", "startName": "A", "endName": "B",
+                "start": list(START), "end": [START[0] + 0.2, START[1]], "via": [[START[0] + 0.05, START[1]], [START[0] + 0.15, START[1]]],
+                "approachMin": None, "loopMin": 0, "loopMi": 0, **kw}
+
+    def test_reversed_stretch_swaps_ends_and_renumbers_choices(self):
+        r = B.reversed_stretch(self._stretch(keepOutAndBack=[1], cutOutAndBack=[2]))
+        self.assertEqual(r["start"], [START[0] + 0.2, START[1]])
+        self.assertEqual(r["via"][0], [START[0] + 0.15, START[1]])
+        self.assertEqual((r["keepOutAndBack"], r["cutOutAndBack"]), ([2], [1]))
+
+    def _build(self, coords, home=None):
+        calls = []
+
+        def fetch(url, body=None):
+            calls.append(url)
+            if "routeType=fastest" in url:
+                return {"routes": [{"summary": {"lengthInMeters": 50000, "travelTimeInSeconds": 1800}}]}
+            return tt_route(coords)
+        loop = self._stretch()
+        with mock.patch.object(B, "twisty_score", return_value=5):
+            rd, warn = B.build_one(loop, "KEY", home=home, extra={}, fetch=fetch, log=lambda *_: None)
+        return loop, rd, warn, calls
+
+    def test_builds_both_ways_without_gas_or_no_repeat(self):
+        road = path([(20000, 0, 200)])  # 20 km at 15 m/s = 22 min
+        loop, rd, warn, calls = self._build(road, home=[-96.80, 32.78])
+        thrilling = [u for u in calls if "routeType=thrilling" in u]
+        self.assertEqual(len(thrilling), 2, thrilling)  # one each way, no "don't reuse roads" pass
+        self.assertNotIn("alreadyUsedRoads", "".join(calls))
+        self.assertFalse(any("searchAlongRoute" in u for u in calls))
+        self.assertIn("34.500000,-97.120000:", thrilling[0])            # forward starts at A
+        self.assertTrue(thrilling[1].split("/json")[0].endswith("34.500000,-97.120000"))  # back ends at A
+        self.assertEqual(rd["reverse"]["id"], "stretch-t-rev")
+        self.assertEqual(rd["instructions"][-1]["msg"], "End of the stretch.")
+        self.assertEqual((loop["approachMin"], loop["approachEndMin"]), (30, 30))
+        self.assertTrue(loop["qualifies"], warn)
+
+    def test_short_or_straight_stretches_do_not_qualify(self):
+        loop, rd, warn, _ = self._build(path([(5000, 0, 50)]))  # ~6 min
+        self.assertFalse(loop["qualifies"])
+        self.assertTrue(any("needs 15+" in w for w in warn), warn)
+        calls = []
+
+        def fetch(url, body=None):
+            return tt_route(path([(20000, 0, 200)]))
+        loop = self._stretch()
+        with mock.patch.object(B, "twisty_score", return_value=3):
+            _, warn = B.build_one(loop, "KEY", home=None, extra={}, fetch=fetch, log=lambda *_: None)
+        self.assertFalse(loop["qualifies"])
+        self.assertTrue(any("Curves 3" in w for w in warn), warn)
+
+    def test_main_writes_the_other_direction(self):
+        with TempRepo():
+            doc = {"version": 1, "loops": [{**self._stretch(), "order": 1}]}
+            B.LOOPS_FILE.write_text(json.dumps(doc))
+            import os
+            os.environ["TOMTOM_KEY"] = "KEY"
+            B.main(["--pending"], fetch=lambda url, body=None: tt_route(path([(20000, 0, 200)])))
+            self.assertTrue((B.ROUTES_DIR / "stretch-t.json").exists())
+            self.assertTrue((B.ROUTES_DIR / "stretch-t-rev.json").exists())
+            self.assertNotIn("reverse", json.loads((B.ROUTES_DIR / "stretch-t.json").read_text()))
+            built = json.loads(B.LOOPS_FILE.read_text())["loops"][0]
+            self.assertFalse(B.needs_build(built))
+            (B.ROUTES_DIR / "stretch-t-rev.json").unlink()
+            self.assertTrue(B.needs_build(built))
+
+
 class GpxTests(unittest.TestCase):
     def test_parse_track_and_route_gpx(self):
         pts = path([(3000, 0, 30)])
