@@ -615,14 +615,19 @@ function maneuverIcon(m = "") {
 }
 const ME_ICON = `<svg class="me" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#fff" opacity=".9"/><path d="M17 4 L27 28 L17 22 L7 28 Z" fill="${COLORS.maroon}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 
+let speakOver = false; // preview: a new cue cuts off the last one instead of queueing behind it
 function speak(text) {
   if (!settings.voice || !("speechSynthesis" in window) || !text) return;
+  if (speakOver) window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US"; u.rate = 1.0;
   window.speechSynthesis.speak(u);
 }
 
+const SIM_X = 15; // preview plays this many times faster than real driving
+
 async function renderDrive(loop, sim) {
+  speakOver = !!sim;
   document.title = `Driving · ${loop.name}`;
   const route = await getRoute(loop);
   const nav = new LoopNavigator(route);
@@ -649,7 +654,7 @@ async function renderDrive(loop, sim) {
     </div>
     <div class="overlay" id="startOv"><div class="box">
       <h2>${esc(loop.name)}</h2>
-      <p>${sim ? "Preview: simulated GPS drives the loop at the speed limit, 6× faster than real time." : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
+      <p>${sim ? `Preview: simulated GPS drives the loop at the speed limit, ${SIM_X}× faster than real time.` : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
       ${route.fallback ? `<p><b>Rough shape only:</b> no turn cues until the route is built.</p>` : ""}
       ${!sim && sunNow ? `<p class="sun">${sunNow}</p>` : ""}
       ${resumable ? `<button class="btn primary big" id="go">Continue · ${G.fmtMiles(resumable.left)} left</button>
@@ -866,20 +871,21 @@ async function renderDrive(loop, sim) {
     const cum = G.cumulative(route.coords);
     const total = cum[cum.length - 1];
     // Drive at the posted limit (45 mph where there's no data), easing between limits like a real car.
-    const MPH = 0.44704, TICK_S = 6; // each 1 s tick is 6 s of driving
+    // A fix every half second (each SIM_X / 2 s of driving), so the arrow glides instead of jumping.
+    const MPH = 0.44704, TICK_MS = 500, TICK_S = SIM_X * TICK_MS / 1000;
     const target = (at) => (G.limitAt(route.limits, Math.max(0, at)) ?? 45) * MPH;
     let d = -200; // start a little before the start point
     let speed = target(0);
     const timer = setInterval(() => {
       const want = Math.min(target(d), target(d + speed * TICK_S)); // slow down before a lower limit, not after
-      speed += Math.max(-2.5 * TICK_S, Math.min(1.5 * TICK_S, want - speed)); // brake harder than you accelerate
+      speed += Math.max(-2.5 * TICK_S, Math.min(1.5 * TICK_S, want - speed)); // brake harder than you accelerate (m/s²)
       d += speed * TICK_S;
       if (d > total + 50) { clearInterval(timer); return; }
       const dd = Math.max(0, Math.min(total, d));
       const p = G.pointAt(route.coords, cum, dd);
       const q = G.pointAt(route.coords, cum, Math.min(total, dd + 15));
       onFix({ lng: p[0] + (Math.random() - 0.5) * 0.00006, lat: p[1] + (Math.random() - 0.5) * 0.00006, accuracy: 8, speed, heading: G.bearing(p, q) });
-    }, 1000);
+    }, TICK_MS);
     cleanup.push(() => clearInterval(timer));
   }
 }
