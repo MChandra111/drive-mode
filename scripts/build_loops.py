@@ -54,7 +54,23 @@ FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 TWISTY_STEPS = (45, 60, 85, 115)  # degrees of bend per mile for 2, 3, 4, 5 on the 1-5 scale
 BUILD_VERSION = 6  # bump to force every loop to rebuild with --pending (4: no-repeat routes, gas, twistiness; 5/6: no U-turns)
 
+
+def is_stretch(loop):
+    return loop.get("kind") == "stretch"
+
+
+def reversed_stretch(loop):
+    """The same stretch driven the other way: ends swapped, via points reversed (and renumbered)."""
+    n = len(loop["via"])
+    flip = lambda vals: [n + 1 - v for v in vals or [] if isinstance(v, int)]
+    return {**loop, "start": loop["end"], "end": loop["start"], "via": list(reversed(loop["via"])),
+            "keepOutAndBack": flip(loop.get("keepOutAndBack")), "cutOutAndBack": flip(loop.get("cutOutAndBack"))}
+
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
+# Stretches: one road worth driving end to end, either way. The bar is high on purpose.
+STRETCH_MIN = 15          # minutes one way, at least
+STRETCH_MIN_CURVES = 4    # on the 1-5 Curves scale (town streets don't count)
+STRETCH_APPROACH_MAX = 60 # minutes from home to the nearer end
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
 UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN"}
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
@@ -484,9 +500,10 @@ def roads_driven(instructions, limit=8):
     return out[:limit]
 
 
-def finish_instructions(instr, is_loop):
+def finish_instructions(instr, is_loop, stretch=False):
     if instr and instr[-1]["maneuver"].startswith("ARRIVE"):
-        instr[-1]["msg"] = "Loop complete. You're back at the start." if is_loop else "Route complete. You've arrived."
+        instr[-1]["msg"] = ("Loop complete. You're back at the start." if is_loop
+                            else "End of the stretch." if stretch else "Route complete. You've arrived.")
     return instr
 
 
@@ -530,7 +547,7 @@ def import_inbox(doc, key=None, fetch=http_fetch, log=print):
 def build_key(loop):
     """Changes whenever a loop's definition (or its GPX file) changes, so --pending knows to rebuild."""
     h = hashlib.sha1()
-    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx"),
+    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx"), loop.get("end"),
                          loop.get("keepOutAndBack"), loop.get("cutOutAndBack")], sort_keys=True).encode())
     if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
         h.update((ROOT / loop["gpx"]).read_bytes())
@@ -747,16 +764,17 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
     """Ask TomTom twice: as-is, and told not to reuse roads. A loop that doesn't drive the same road
     out and back is nicer, but only if it doesn't send you on a long detour to get there.
     Then apply the no U-turn rule to whichever won."""
-    pts = [loop["start"], *loop["via"], loop["start"]]
+    pts = [loop["start"], *loop["via"], loop.get("end", loop["start"])]
     avoid = ["tollRoads", "motorways"]
     plain = parse_route(route(pts, key, route_type="thrilling", avoid=avoid, extra=extra, fetch=fetch))
     chosen, use = plain, avoid
-    time.sleep(0.3)
-    try:
-        fresh = parse_route(route(pts, key, route_type="thrilling", avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
-    except RuntimeError as e:
-        log(f"      no-repeat route not available ({str(e)[:80]})")
-        fresh = None
+    fresh = None
+    if not is_stretch(loop):  # a stretch is one road end to end: nothing to reuse
+        time.sleep(0.3)
+        try:
+            fresh = parse_route(route(pts, key, route_type="thrilling", avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
+        except RuntimeError as e:
+            log(f"      no-repeat route not available ({str(e)[:80]})")
     if fresh:
         rp, rf = repeated_m(plain[0], loop["via"]), repeated_m(fresh[0], loop["via"])
         if rf < rp and fresh[3] <= plain[3] * NO_REPEAT_MAX_SLOWER:
@@ -826,13 +844,53 @@ def build_gpx_loop(loop, key, fetch, log=print):
 
 
 def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
+    if is_stretch(loop):
+        return build_stretch(loop, key, home, extra, fetch, log)
+    return _build_route(loop, key, home, extra, fetch, log)
+
+
+def build_stretch(loop, key, home, extra, fetch=http_fetch, log=print):
+    """Both directions (each gets its own turns and its own U-turn fixes), then the stretch bar."""
+    rd, warn = _build_route(loop, key, home, extra, fetch, log)
+    log("      the other way:")
+    back = reversed_stretch(loop)
+    time.sleep(0.3)
+    rd_back, warn_back = _build_route(back, key, None, extra, fetch, log)
+    rd_back["id"] = f"{loop['id']}-rev"
+    rd["reverse"] = rd_back  # main() writes it to <id>-rev.json
+    warn += [f"other way: {w}" for w in warn_back if w not in warn]
+    for k in ("twisty",):
+        loop[k] = min(loop[k], back.get(k, loop[k]))  # rate it by its less curvy direction
+    loop["backMin"] = back["loopMin"]
+    if home:
+        time.sleep(0.3)
+        try:
+            a = route([home, loop["end"]], key, route_type="fastest", avoid=["tollRoads"], instructions=False, fetch=fetch)
+            loop["approachEndMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+        except RuntimeError as e:
+            warn.append(f"couldn't time the drive from home to the far end ({str(e)[:120]})")
+    near = min(v for v in (loop.get("approachMin"), loop.get("approachEndMin"), 10 ** 6) if v is not None)
+    why = []
+    if min(loop["loopMin"], loop["backMin"]) < STRETCH_MIN:
+        why.append(f"only {min(loop['loopMin'], loop['backMin'])} min long (needs {STRETCH_MIN}+)")
+    if (loop.get("twisty") or 0) < STRETCH_MIN_CURVES:
+        why.append(f"Curves {loop.get('twisty')} (needs {STRETCH_MIN_CURVES}+)")
+    if near != 10 ** 6 and near > STRETCH_APPROACH_MAX:
+        why.append(f"{near} min from home (needs {STRETCH_APPROACH_MAX} or less)")
+    loop["qualifies"] = not why
+    if why:
+        warn.append("not shown in the app: " + "; ".join(why))
+    return rd, warn
+
+
+def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
     is_gpx = bool(loop.get("gpx"))
     if is_gpx:
         (coords, instr, length_m, time_s, sections), score = build_gpx_loop(loop, key, fetch, log)
     else:
         (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch, log)
     is_loop = loop.get("isLoop", True)
-    instr = finish_instructions(instr, is_loop)
+    instr = finish_instructions(instr, is_loop, is_stretch(loop))
     spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional
     keep, cut = out_and_back_choices(loop, log=lambda *_: None)
     for sp in spurs:
@@ -851,10 +909,11 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
                  "coords": coords, "instructions": instr, "spurs": spurs}
-    time.sleep(0.3)
-    fuel = fuel_along(coords, key, fetch, log)
-    if fuel is not None:
-        route_doc["fuel"] = fuel
+    if not is_stretch(loop):  # stretches are short: no gas lookup
+        time.sleep(0.3)
+        fuel = fuel_along(coords, key, fetch, log)
+        if fuel is not None:
+            route_doc["fuel"] = fuel
     loop["twisty"] = twisty_score(coords, sections)
     limits = speed_limits(sections, coords)
     if limits:
@@ -884,7 +943,9 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
 
 def limit_warnings(loop, route_doc):
     w = []
-    if not LOOP_MIN <= loop["loopMin"] <= LOOP_MAX:
+    if is_stretch(loop):
+        pass  # build_stretch checks the stretch bar
+    elif not LOOP_MIN <= loop["loopMin"] <= LOOP_MAX:
         w.append(f"{'loop' if loop.get('isLoop', True) else 'route'} time {loop['loopMin']} min is outside {LOOP_MIN}-{LOOP_MAX} min")
     if loop.get("approachMin") and loop["approachMin"] > APPROACH_MAX:
         w.append(f"approach {loop['approachMin']} min is over ~3 h")
@@ -900,7 +961,8 @@ def limit_warnings(loop, route_doc):
 
 def needs_build(loop):
     return not loop.get("routeBuilt") or loop.get("buildKey") != build_key(loop) \
-        or not (ROUTES_DIR / f"{loop['id']}.json").exists()
+        or not (ROUTES_DIR / f"{loop['id']}.json").exists() \
+        or (is_stretch(loop) and not (ROUTES_DIR / f"{loop['id']}-rev.json").exists())
 
 
 def main(argv=None, fetch=http_fetch):
@@ -958,7 +1020,10 @@ def main(argv=None, fetch=http_fetch):
             failed += 1
             continue
         built += 1
+        rev = rd.pop("reverse", None)
         (ROUTES_DIR / f"{loop['id']}.json").write_text(json.dumps(rd, separators=(",", ":")))
+        if rev:
+            (ROUTES_DIR / f"{loop['id']}-rev.json").write_text(json.dumps(rev, separators=(",", ":")))
         warn += limit_warnings(loop, rd)
         loop["warnings"] = warn
         print(f"      {loop['loopMin']} min, {loop['loopMi']} mi, {len(rd['instructions'])} turns")

@@ -803,6 +803,74 @@
    "buildKey": "fc64cd8533d7",
    "warnings": [],
    "twisty": 4
+  },
+  {
+   "id": "stretch-fm455",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 101,
+   "name": "FM 455 through Weston",
+   "startName": "Celina",
+   "endName": "Anna",
+   "start": [
+    -96.7845,
+    33.3246
+   ],
+   "end": [
+    -96.552,
+    33.3445
+   ],
+   "via": [
+    [
+     -96.7315,
+     33.3317
+    ],
+    [
+     -96.6408,
+     33.3602
+    ],
+    [
+     -96.6198,
+     33.3628
+    ]
+   ],
+   "approachMin": null,
+   "loopMin": 30,
+   "loopMi": 17,
+   "blurb": "FM 455 winds east out of Celina through Weston, the curviest stretch of road near home.",
+   "routeBuilt": false
+  },
+  {
+   "id": "stretch-preston",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 102,
+   "name": "Preston Peninsula (TX 289)",
+   "startName": "Pottsboro",
+   "endName": "Preston Peninsula",
+   "start": [
+    -96.6692,
+    33.759
+   ],
+   "end": [
+    -96.638,
+    33.8826
+   ],
+   "via": [
+    [
+     -96.6775,
+     33.8151
+    ],
+    [
+     -96.6792,
+     33.8433
+    ]
+   ],
+   "approachMin": null,
+   "loopMin": 20,
+   "loopMi": 10,
+   "blurb": "TX 289 (Preston Bend Rd) runs up the wooded Preston Peninsula into Lake Texoma.",
+   "routeBuilt": false
   }
  ]
 }

@@ -18,7 +18,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // ---------------------------------------------------------------- settings (localStorage can throw)
 const settings = (() => {
-  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false };
+  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false, tab: "loops" };
   let s = { ...defaults };
   try { s = { ...defaults, ...JSON.parse(localStorage.getItem("dm-settings") || "{}") }; } catch {}
   return new Proxy(s, {
@@ -47,7 +47,7 @@ const driveLog = {
 const RESUME_MAX_MS = 12 * 3600 * 1000;
 const savedDrive = {
   get() { const d = store.get("dm-drive", null); return d && Date.now() - d.at < RESUME_MAX_MS && loops.some((l) => l.id === d.id) ? d : null; },
-  for: (id) => { const d = savedDrive.get(); return d && d.id === id ? d : null; },
+  for: (id, rev = false) => { const d = savedDrive.get(); return d && d.id === id && !!d.rev === rev ? d : null; },
   set: (d) => store.set("dm-drive", d),
   clear: () => store.set("dm-drive", null),
 };
@@ -86,11 +86,12 @@ async function loadLoops() {
 
 // A loop's route: built file if present, otherwise straight lines between its points.
 async function getRoute(loop) {
-  if (routeCache.has(loop.id)) return routeCache.get(loop.id);
+  const file = loop.rev ? `${loop.id}-rev` : loop.id;
+  if (routeCache.has(file)) return routeCache.get(file);
   let route = null;
   if (loop.routeBuilt) {
     try {
-      const r = await fetch(`data/routes/${loop.id}.json`);
+      const r = await fetch(`data/routes/${file}.json`);
       if (r.ok) {
         const doc = await r.json();
         const coords = G.extractCoords(doc.coords);
@@ -99,25 +100,40 @@ async function getRoute(loop) {
     } catch {}
   }
   if (!route) {
-    const pts = [loop.start, ...loop.via, loop.start];
+    const pts = [loop.start, ...loop.via, loop.end || loop.start];
     const coords = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const n = Math.max(1, Math.ceil(G.haversine(pts[i], pts[i + 1]) / 100));
       for (let k = 0; k < n; k++) coords.push([pts[i][0] + ((pts[i + 1][0] - pts[i][0]) * k) / n, pts[i][1] + ((pts[i + 1][1] - pts[i][1]) * k) / n]);
     }
-    coords.push(loop.start.slice());
+    coords.push(pts[pts.length - 1].slice());
     route = { coords, instructions: [], timeS: loop.loopMin * 60, fallback: true, spurs: [] };
   }
-  routeCache.set(loop.id, route);
+  routeCache.set(file, route);
   return route;
 }
 
-const wholeTrip = (l) => (l.approachMin ?? 0) * 2 + l.loopMin;
+const isStretch = (l) => l.kind === "stretch";
+// A stretch driven the other way: same road, ends swapped. Its route file is <id>-rev.json.
+function oriented(l, rev) {
+  if (!isStretch(l) || !rev) return l;
+  return { ...l, rev: true, start: l.end, end: l.start, startName: l.endName, endName: l.startName, via: [...l.via].reverse(),
+    loopMin: l.backMin ?? l.loopMin, approachMin: l.approachEndMin ?? l.approachMin, approachEndMin: l.approachMin };
+}
+const dirPath = (l) => (l.rev ? `${l.id}/rev` : l.id);
+const nearEnd = (l) => Math.min(l.approachMin ?? Infinity, l.approachEndMin ?? Infinity);
+const wholeTrip = (l) => (isStretch(l) ? (Number.isFinite(nearEnd(l)) ? nearEnd(l) : 0) * 2 + l.loopMin * 2 : (l.approachMin ?? 0) * 2 + l.loopMin);
 const isLoop = (l) => l.isLoop !== false;
-const kind = (l) => (isLoop(l) ? "Loop" : "One way");
+const kind = (l) => (isStretch(l) ? "Stretch" : isLoop(l) ? "Loop" : "One way");
+const what = (l) => (isStretch(l) ? "stretch" : isLoop(l) ? "loop" : "route");
 const twistyChip = (l) => (l.twisty ? `<span class="chip twisty" aria-label="Twistiness ${l.twisty} of 5" title="How twisty: ${l.twisty} of 5">Curves <i>${"●".repeat(l.twisty)}<s>${"●".repeat(5 - l.twisty)}</s></i></span>` : "");
 const drivenChip = (l) => (driveLog.driven(l.id) ? `<span class="chip done">✓ Driven ${fmtDay(driveLog.lastDone(l.id).at)}</span>` : "");
 function chipsHtml(l, extra = "") {
+  if (isStretch(l)) {
+    const near = nearEnd(l);
+    return `<span class="chip accent">Stretch ${G.fmtDuration(l.loopMin)} each way · ${l.loopMi} mi</span>${twistyChip(l)}${drivenChip(l)}
+      ${Number.isFinite(near) ? `<span class="chip">${G.fmtDuration(near)} from home</span>` : `<span class="chip">Drive there not timed</span>`}${extra}`;
+  }
   return `<span class="chip accent">${kind(l)} ${G.fmtDuration(l.loopMin)} · ${l.loopMi} mi</span>${twistyChip(l)}${drivenChip(l)}
       ${l.approachMin != null ? `<span class="chip">${G.fmtDuration(l.approachMin)} to the start</span>
       <span class="chip">~${G.fmtDuration(wholeTrip(l))} whole trip</span>` : `<span class="chip">Drive to start not timed</span>`}
@@ -137,11 +153,12 @@ async function route() {
   teardown();
   applyTheme();
   const h = location.hash.replace(/^#\/?/, "");
-  const [view, id, opt] = h.split("/");
-  const loop = loops.find((l) => l.id === id);
+  const [view, id, ...opts] = h.split("/");
+  const found = loops.find((l) => l.id === id);
+  const loop = found && oriented(found, opts.includes("rev"));
   currentView = (view === "loop" || view === "drive") && loop ? view : "list";
   if (currentView === "loop") await renderLoop(loop);
-  else if (currentView === "drive") await renderDrive(loop, opt === "sim");
+  else if (currentView === "drive") await renderDrive(loop, opts.includes("sim"));
   else renderList();
   scrollTo(0, currentView === "list" ? listScrollY : 0);
 }
@@ -155,15 +172,16 @@ const back = () => (history.length > 1 ? history.back() : go("#/"));
 // ---------------------------------------------------------------- "continue your drive" banner
 function resumeHtml() {
   const d = savedDrive.get();
-  const l = d && loops.find((x) => x.id === d.id);
+  const found = d && loops.find((x) => x.id === d.id);
+  const l = found && oriented(found, !!d.rev);
   if (!l) return "";
-  return `<div class="resume" id="resume"><div class="txt"><b>Continue ${esc(l.name)}?</b><span>${G.fmtMiles(d.left)} left · paused ${fmtAgo(d.at)}</span></div>
+  return `<div class="resume" id="resume"><div class="txt"><b>Continue ${esc(l.name)}${isStretch(l) ? ` toward ${esc(l.endName)}` : ""}?</b><span>${G.fmtMiles(d.left)} left · paused ${fmtAgo(d.at)}</span></div>
     <button class="btn primary" id="resumeGo">Continue</button><button class="x" id="resumeX" aria-label="Forget this drive">×</button></div>`;
 }
 function wireResume() {
   const d = savedDrive.get();
   if (!d || !$("#resume")) return;
-  $("#resumeGo").onclick = () => go(`#/drive/${d.id}`);
+  $("#resumeGo").onclick = () => go(`#/drive/${d.id}${d.rev ? "/rev" : ""}`);
   $("#resumeX").onclick = () => { savedDrive.clear(); $("#resume").remove(); };
 }
 
@@ -179,15 +197,21 @@ function renderList() {
   <div class="page">
     <div class="bar"><h1>Drive mode</h1></div>
     ${resumeHtml()}
-    <p class="note">Every route skips tolls, and the loops skip highways.</p>
+    <div class="seg tabs" id="tab" role="tablist">
+      <button data-v="loops" role="tab" aria-pressed="${settings.tab !== "stretches"}">Loops</button>
+      <button data-v="stretches" role="tab" aria-pressed="${settings.tab === "stretches"}">Stretches</button>
+    </div>
+    <p class="note" id="tabNote"></p>
     <section class="filters">
+      <div id="sliders">
       <label class="slider"><span class="row">Loop length <output id="loopOut"></output></span>
         <input id="loopMax" type="range" min="30" max="180" step="30" value="${settings.loopMax}" aria-label="Loop length"></label>
       <label class="slider"><span class="row">Drive to the start <output id="apprOut"></output></span>
         <input id="apprMax" type="range" min="30" max="180" step="30" value="${settings.approachMax}" aria-label="Drive to the start"></label>
+      </div>
       <div class="sortrow"><span>Sort by</span><span class="seg" id="sort">
         ${[["trip", "Trip time"], ["twisty", "Curviest"], ["near", "Nearest"]].map(([v, t]) => `<button data-v="${v}" aria-pressed="${settings.sort === v}">${t}</button>`).join("")}</span></div>
-      <label class="check"><input type="checkbox" id="hideDriven" ${settings.hideDriven ? "checked" : ""}> Hide loops I've driven</label>
+      <label class="check"><input type="checkbox" id="hideDriven" ${settings.hideDriven ? "checked" : ""}> <span id="hideLabel">Hide loops I've driven</span></label>
     </section>
     <p class="count" id="count"></p>
     <div class="cards" id="cards"></div>
@@ -204,22 +228,30 @@ function renderList() {
     settings.loopMax = +loopIn.value; settings.approachMax = +apprIn.value;
     $("#loopOut").textContent = sliderLabel(settings.loopMax, "loop");
     $("#apprOut").textContent = sliderLabel(settings.approachMax, "approach");
-    const away = (l) => (here ? G.haversine(here.pos, l.start) : 0);
+    const stretches = settings.tab === "stretches";
+    const word = stretches ? "stretches" : "loops";
+    $("#sliders").classList.toggle("hidden", stretches);
+    $("#tabNote").textContent = stretches
+      ? "Single roads worth driving end to end, either way: at least 15 minutes long and among the curviest near home."
+      : "Every route skips tolls, and the loops skip highways.";
+    $("#hideLabel").textContent = `Hide ${word} I've driven`;
+    const away = (l) => (here ? Math.min(G.haversine(here.pos, l.start), l.end ? G.haversine(here.pos, l.end) : Infinity) : 0);
     const bySort = {
       trip: (a, b) => wholeTrip(a) - wholeTrip(b),
       twisty: (a, b) => (b.twisty ?? 0) - (a.twisty ?? 0) || wholeTrip(a) - wholeTrip(b),
       near: (a, b) => away(a) - away(b),
     };
     const sort = settings.sort === "near" && !here ? "trip" : settings.sort;
-    const fits = loops
-      .filter((l) => (settings.loopMax >= 180 || l.loopMin <= settings.loopMax) && (l.approachMin ?? 0) <= (settings.approachMax >= 180 ? 185 : settings.approachMax))
+    const pool = loops.filter((l) => (stretches ? isStretch(l) && l.qualifies !== false : !isStretch(l)));
+    const fits = pool
+      .filter((l) => stretches || ((settings.loopMax >= 180 || l.loopMin <= settings.loopMax) && (l.approachMin ?? 0) <= (settings.approachMax >= 180 ? 185 : settings.approachMax)))
       .filter((l) => !settings.hideDriven || !driveLog.driven(l.id))
       .sort((a, b) => bySort[sort](a, b) || a.order - b.order);
     const how = { trip: "sorted by whole-trip time", twisty: "curviest first", near: "nearest to you first" }[sort];
-    $("#count").textContent = listMsg || `${fits.length} of ${loops.length} loops · ${how}`;
+    $("#count").textContent = listMsg || `${fits.length} of ${pool.length} ${word} · ${how}`;
     $("#cards").innerHTML = fits.length
       ? fits.map((l) => card(l, sort === "near" ? `<span class="chip">${Math.max(1, Math.round(away(l) / G.M_PER_MI))} mi away</span>` : "")).join("")
-      : `<div class="empty">${settings.hideDriven && loops.some((l) => driveLog.driven(l.id)) ? "Nothing left that fits. Untick “Hide loops I've driven” or slide a limit up." : "Nothing fits those limits. Slide one of them up."}</div>`;
+      : `<div class="empty">${settings.hideDriven && pool.some((l) => driveLog.driven(l.id)) ? `Nothing left. Untick “Hide ${word} I've driven”${stretches ? "" : " or slide a limit up"}.` : stretches ? "No stretches yet." : "Nothing fits those limits. Slide one of them up."}</div>`;
   };
   let listMsg = "";
   const locate = () => {
@@ -239,6 +271,12 @@ function renderList() {
   loopIn.addEventListener("input", draw);
   apprIn.addEventListener("input", draw);
   $("#hideDriven").addEventListener("change", (e) => { settings.hideDriven = e.target.checked; draw(); });
+  $("#tab").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    settings.tab = b.dataset.v;
+    $("#tab").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    draw();
+  });
   $("#sort").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     settings.sort = b.dataset.v; listMsg = "";
@@ -273,9 +311,9 @@ function card(l, extra = "") {
       ${chipsHtml(l, extra + (l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`))}
     </div>
     ${text ? `<p class="blurb">${esc(text)}</p>` : ""}
-    <p class="starts">Starts in ${esc(l.startName)}</p>
+    <p class="starts">${isStretch(l) ? `${esc(l.startName)} ↔ ${esc(l.endName)}` : `Starts in ${esc(l.startName)}`}</p>
     <div class="actions">
-      <button class="btn primary" data-act="show" data-id="${l.id}">Show the route</button>
+      <button class="btn primary" data-act="show" data-id="${l.id}">Show the ${isStretch(l) ? "stretch" : "route"}</button>
       <button class="btn" data-act="maps" data-id="${l.id}">Open in Maps</button>
     </div>
   </article>`;
@@ -354,20 +392,26 @@ async function renderLoop(loop) {
     <div class="chips" style="margin-top:8px">
       ${chipsHtml(loop, route.instructions?.length ? `<span class="chip">${route.instructions.length} spoken turns</span>` : "")}
     </div>
+    ${isStretch(loop) ? (() => {
+      const base = loops.find((l) => l.id === loop.id);
+      return `<div class="seg dir" id="dir" aria-label="Direction">
+        <button data-rev="0" aria-pressed="${!loop.rev}">${esc(base.startName)} → ${esc(base.endName)}</button>
+        <button data-rev="1" aria-pressed="${!!loop.rev}">${esc(base.endName)} → ${esc(base.startName)}</button></div>`;
+    })() : ""}
     <div class="mapbox" id="map"></div>
     <p class="caption">Gold dot = start${route.fallback ? " · dashed = rough shape" : ""}.</p>
-    ${route.fallback ? `<div class="notice"><b>Directions aren't ready for this loop yet.</b> The dashed line shows its rough shape, and there are no spoken turns.</div>` : ""}
+    ${route.fallback ? `<div class="notice"><b>Directions aren't ready for this ${what(loop)} yet.</b> The dashed line shows its rough shape, and there are no spoken turns.</div>` : ""}
     ${notes.length ? `<ul class="tips">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
     ${roadsLine(loop) ? `<p class="blurb" style="margin-top:12px">${esc(roadsLine(loop))}</p>` : ""}
-    <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}</p>
+    <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}${isStretch(loop) ? `, ends in ${esc(loop.endName)}` : ""}</p>
     <div class="stack">
-      <button class="btn primary big" id="start">Start driving the ${isLoop(loop) ? "loop" : "route"}</button>
+      <button class="btn primary big" id="start">Start driving the ${what(loop)}</button>
       <button class="btn" id="toStart">Directions to ${esc(loop.startName)} (${mapsName})</button>
       <button class="btn" id="exact">Open exact route in Google Maps</button>
       <p class="small">Opens best in the Google Maps app: mobile browsers only take 3 of the 9 pins, and Google can still drift a little between pins.</p>
       <button class="btn" id="offline">Save map for offline</button>
       <div class="progress hidden" id="offProg"><div></div></div>
-      <p class="small" id="offMsg">Saves the map tiles along this loop on this device for areas with no signal.</p>
+      <p class="small" id="offMsg">Saves the map tiles along this ${what(loop)} on this device for areas with no signal.</p>
       <div class="pair">
         <button class="btn" id="gpx">Save GPX file</button>
         <button class="btn" id="sim">Preview drive</button>
@@ -381,8 +425,12 @@ async function renderLoop(loop) {
   </div>`;
 
   $("#back").onclick = back;
-  $("#start").onclick = () => swap(`#/drive/${loop.id}`);
-  $("#sim").onclick = () => swap(`#/drive/${loop.id}/sim`);
+  $("#start").onclick = () => swap(`#/drive/${dirPath(loop)}`);
+  $("#sim").onclick = () => swap(`#/drive/${dirPath(loop)}/sim`);
+  $("#dir")?.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || b.getAttribute("aria-pressed") === "true") return;
+    swap(`#/loop/${loop.id}${b.dataset.rev === "1" ? "/rev" : ""}`);
+  });
   $("#toStart").onclick = () => { location.href = G.directionsToUrl(loop.start, loop.startName, settings.mapsApp === "apple"); };
   $("#exact").onclick = (e) => openExactRoute(loop, e.currentTarget);
   $("#gpx").onclick = () => saveGpx(loop, route);
@@ -417,7 +465,7 @@ function driverNotes(loop, route) {
   const dull = G.repeatedMeters(route.spurs.filter((s) => !kept(s)));
   const places = [...new Set(route.spurs.filter(kept).map((s) => s.leadsTo).filter(Boolean))];
   if (good >= G.M_PER_MI) notes.push(`Includes about ${mi(good)} mi driven out and back${places.length ? ` to ${places.join(" and ")}` : " on curvy road"}. Go further down it if you like.`);
-  if (dull >= G.M_PER_MI) notes.push(`About ${mi(dull)} mi of this ${isLoop(loop) ? "loop" : "route"} is the same road out and back.`);
+  if (dull >= G.M_PER_MI) notes.push(`About ${mi(dull)} mi of this ${what(loop)} is the same road out and back.`);
   for (const w of loop.warnings || []) {
     const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
     if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);
@@ -431,7 +479,7 @@ function driverNotes(loop, route) {
 // Gas: only worth mentioning on longer loops, or when there's none close by.
 function fuelNotes(loop, route) {
   if (!Array.isArray(route.fuel)) return []; // not looked up yet
-  const word = isLoop(loop) ? "loop" : "route";
+  const word = what(loop);
   const total = route.lengthM || G.cumulative(route.coords).at(-1);
   const mi = (m) => Math.max(1, Math.round(m / G.M_PER_MI));
   if (!route.fuel.length) return [`No gas stations close to this ${word}. Fill up before you start.`];
@@ -547,7 +595,7 @@ async function saveOffline(route, btn) {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]); // OpenFreeMap: max 4 parallel
-    msg.textContent = failed ? `Saved ${done - failed} tiles (${failed} failed). Try again with better signal.` : `Saved ${done} map tiles for this loop. Labels appear offline once you've viewed the map here online.`;
+    msg.textContent = failed ? `Saved ${done - failed} tiles (${failed} failed). Try again with better signal.` : `Saved ${done} map tiles. Labels appear offline once you've viewed the map here online.`;
   } catch (e) {
     msg.textContent = `Couldn't save the map: ${e.message}. You need a connection to download it.`;
   } finally {
@@ -578,7 +626,7 @@ async function renderDrive(loop, sim) {
   document.title = `Driving · ${loop.name}`;
   const route = await getRoute(loop);
   const nav = new LoopNavigator(route);
-  const resumable = sim ? null : savedDrive.for(loop.id);
+  const resumable = sim ? null : savedDrive.for(loop.id, !!loop.rev);
   const sunNow = daylightNote(loop.start, resumable ? (resumable.left / nav.total) * (nav.timeS / 60) : nav.timeS / 60, resumable ? "Continuing now" : "Starting now");
   app.innerHTML = `
   <div class="drive">
@@ -624,14 +672,14 @@ async function renderDrive(loop, sim) {
     map.on("rotatestart", (e) => { if (e.originalEvent) stopFollow(); });
   }
 
-  $("#cancel").onclick = () => swap(`#/loop/${loop.id}`); // not started yet: back to the loop's page
+  $("#cancel").onclick = () => swap(`#/loop/${dirPath(loop)}`); // not started yet: back to the loop's page
   // End takes two taps, so a bump on the mount can't throw away the drive.
   let endTimer = null;
   $("#end").onclick = (e) => {
     const b = e.currentTarget;
     if (b.classList.contains("confirm")) {
       if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
-      return swap(`#/loop/${loop.id}`); // replace the drive in history, so Back doesn't reopen it
+      return swap(`#/loop/${dirPath(loop)}`); // replace the drive in history, so Back doesn't reopen it
     }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
     clearTimeout(endTimer);
@@ -749,7 +797,7 @@ async function renderDrive(loop, sim) {
     $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
     if (!sim && s.locked && !s.done && Date.now() - savedAt > 5000) {
       savedAt = Date.now();
-      savedDrive.set({ id: loop.id, along: nav.along, maxAlong: nav.maxAlong, left: s.remaining, at: savedAt });
+      savedDrive.set({ id: loop.id, rev: !!loop.rev, along: nav.along, maxAlong: nav.maxAlong, left: s.remaining, at: savedAt });
     }
 
     const banner = $("#banner");
@@ -762,8 +810,9 @@ async function renderDrive(loop, sim) {
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
       if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); }
-      if (!finished) { finished = true; speak(isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
-      set("done", FLAG, isLoop(loop) ? "Loop complete" : "Route complete", isLoop(loop) ? `Back in ${loop.startName}` : "You've arrived");
+      if (!finished) { finished = true; speak(isStretch(loop) ? `End of the stretch. You're in ${loop.endName}.` : isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
+      set("done", FLAG, isStretch(loop) ? "Stretch complete" : isLoop(loop) ? "Loop complete" : "Route complete",
+        isStretch(loop) ? `In ${loop.endName}. Drive it back the other way?` : isLoop(loop) ? `Back in ${loop.startName}` : "You've arrived");
       return;
     }
     if (s.offRoute) {

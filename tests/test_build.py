@@ -365,6 +365,75 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertEqual(w, ["uses ~2.0 km of toll road"])
 
 
+class StretchTests(unittest.TestCase):
+    def _stretch(self, **kw):
+        return {"id": "stretch-t", "kind": "stretch", "isLoop": False, "name": "T", "startName": "A", "endName": "B",
+                "start": list(START), "end": [START[0] + 0.2, START[1]], "via": [[START[0] + 0.05, START[1]], [START[0] + 0.15, START[1]]],
+                "approachMin": None, "loopMin": 0, "loopMi": 0, **kw}
+
+    def test_reversed_stretch_swaps_ends_and_renumbers_choices(self):
+        r = B.reversed_stretch(self._stretch(keepOutAndBack=[1], cutOutAndBack=[2]))
+        self.assertEqual(r["start"], [START[0] + 0.2, START[1]])
+        self.assertEqual(r["via"][0], [START[0] + 0.15, START[1]])
+        self.assertEqual((r["keepOutAndBack"], r["cutOutAndBack"]), ([2], [1]))
+
+    def _build(self, coords, home=None):
+        calls = []
+
+        def fetch(url, body=None):
+            calls.append(url)
+            if "routeType=fastest" in url:
+                return {"routes": [{"summary": {"lengthInMeters": 50000, "travelTimeInSeconds": 1800}}]}
+            return tt_route(coords)
+        loop = self._stretch()
+        with mock.patch.object(B, "twisty_score", return_value=5):
+            rd, warn = B.build_one(loop, "KEY", home=home, extra={}, fetch=fetch, log=lambda *_: None)
+        return loop, rd, warn, calls
+
+    def test_builds_both_ways_without_gas_or_no_repeat(self):
+        road = path([(20000, 0, 200)])  # 20 km at 15 m/s = 22 min
+        loop, rd, warn, calls = self._build(road, home=[-96.80, 32.78])
+        thrilling = [u for u in calls if "routeType=thrilling" in u]
+        self.assertEqual(len(thrilling), 2, thrilling)  # one each way, no "don't reuse roads" pass
+        self.assertNotIn("alreadyUsedRoads", "".join(calls))
+        self.assertFalse(any("searchAlongRoute" in u for u in calls))
+        self.assertIn("34.500000,-97.120000:", thrilling[0])            # forward starts at A
+        self.assertTrue(thrilling[1].split("/json")[0].endswith("34.500000,-97.120000"))  # back ends at A
+        self.assertEqual(rd["reverse"]["id"], "stretch-t-rev")
+        self.assertEqual(rd["instructions"][-1]["msg"], "End of the stretch.")
+        self.assertEqual((loop["approachMin"], loop["approachEndMin"]), (30, 30))
+        self.assertTrue(loop["qualifies"], warn)
+
+    def test_short_or_straight_stretches_do_not_qualify(self):
+        loop, rd, warn, _ = self._build(path([(5000, 0, 50)]))  # ~6 min
+        self.assertFalse(loop["qualifies"])
+        self.assertTrue(any("needs 15+" in w for w in warn), warn)
+        calls = []
+
+        def fetch(url, body=None):
+            return tt_route(path([(20000, 0, 200)]))
+        loop = self._stretch()
+        with mock.patch.object(B, "twisty_score", return_value=3):
+            _, warn = B.build_one(loop, "KEY", home=None, extra={}, fetch=fetch, log=lambda *_: None)
+        self.assertFalse(loop["qualifies"])
+        self.assertTrue(any("Curves 3" in w for w in warn), warn)
+
+    def test_main_writes_the_other_direction(self):
+        with TempRepo():
+            doc = {"version": 1, "loops": [{**self._stretch(), "order": 1}]}
+            B.LOOPS_FILE.write_text(json.dumps(doc))
+            import os
+            os.environ["TOMTOM_KEY"] = "KEY"
+            B.main(["--pending"], fetch=lambda url, body=None: tt_route(path([(20000, 0, 200)])))
+            self.assertTrue((B.ROUTES_DIR / "stretch-t.json").exists())
+            self.assertTrue((B.ROUTES_DIR / "stretch-t-rev.json").exists())
+            self.assertNotIn("reverse", json.loads((B.ROUTES_DIR / "stretch-t.json").read_text()))
+            built = json.loads(B.LOOPS_FILE.read_text())["loops"][0]
+            self.assertFalse(B.needs_build(built))
+            (B.ROUTES_DIR / "stretch-t-rev.json").unlink()
+            self.assertTrue(B.needs_build(built))
+
+
 class GpxTests(unittest.TestCase):
     def test_parse_track_and_route_gpx(self):
         pts = path([(3000, 0, 30)])

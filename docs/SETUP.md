@@ -62,6 +62,9 @@ The script avoids **out-and-back stretches** on waypoint loops where it can: it 
 
 **Your say on out-and-backs.** Add `"keepOutAndBack": [2]` to a loop in `data/loops.json` to always keep the out-and-back at its 2nd via point, or `"cutOutAndBack": [3]` to always cut the one at its 3rd. Via points are numbered from 1, as in the build notes. These win over the curves and scenery checks. Edit the file on GitHub (pencil icon) and commit; only that loop rebuilds.
 
+### Adding a stretch
+A stretch is one road you drive end to end, in either direction. Add it to `data/loops.json` with `"kind": "stretch"`, `"isLoop": false`, a `start` and an `end` (plus `startName` / `endName`), and 1 to 3 `via` points on the road itself (not on a side street) to keep the route on it. The build routes it both ways (`data/routes/<id>.json` and `<id>-rev.json`), times the drive from home to each end, and skips gas stations. A stretch only shows in the app's **Stretches** tab if it's at least 15 minutes long, rates Curves 4 or 5 (town streets don't count), and its nearer end is within an hour of home. Otherwise the build notes say which bar it missed. Each stretch costs about 4–10 TomTom requests.
+
 ### Adding or editing a waypoint loop
 Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a `start`, 2 to 4 `via` points along the good roads, and a `blurb`. Then push.
 
