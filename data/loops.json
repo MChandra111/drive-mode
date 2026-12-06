@@ -777,24 +777,26 @@
     ]
    ],
    "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake.",
-   "twisty": 3,
-   "loopMin": 52,
-   "loopMi": 29,
+   "twisty": 5,
+   "loopMin": 69,
+   "loopMi": 36,
    "roads": [
     "W Main St",
     "TX-91",
     "Randell Dr",
     "Randell Lake Rd",
+    "Park Rd-20",
+    "Fossil Ridge Dr",
     "Eisenhower Rd",
-    "FM-84",
-    "FM-406",
-    "Spout Springs Rd"
+    "FM-84"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-06T15:16:10+00:00",
-   "buildKey": "678480e3f468",
+   "builtAt": "2026-12-06T15:21:17+00:00",
+   "buildKey": "92bf6f2f4bfb",
    "approachMin": 55,
-   "warnings": [],
+   "warnings": [
+    "drives ~3.0 km out and back (via #2), kept: you asked to keep it"
+   ],
    "keepOutAndBack": [
     2
    ]
@@ -877,25 +879,29 @@
     2
    ],
    "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore.",
-   "twisty": 1,
-   "loopMin": 79,
-   "loopMi": 46,
+   "twisty": 3,
+   "loopMin": 74,
+   "loopMi": 48,
    "roads": [
     "US-70 E",
     "OK-70A",
     "McDuffee Rd",
-    "Polecat",
-    "Weesie St",
     "Texoma Park Rd",
+    "Park Area 300",
     "Alberta Creek Rd",
-    "Morning Glory Way"
+    "Weesie St",
+    "Polecat"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-06T15:16:24+00:00",
-   "buildKey": "10a285dd47c0",
-   "approachMin": 80,
+   "builtAt": "2026-12-06T15:22:01+00:00",
+   "buildKey": "822c6eaaae16",
+   "approachMin": 81,
    "warnings": [
-    "drives ~2.1 km out and back (via #1), kept: you asked to keep it"
+    "drives ~8.2 km out and back (via #1); move that point onto the loop; to keep it anyway add 1 to keepOutAndBack",
+    "drives ~2.6 km out and back (via #1), kept: curvy road",
+    "drives ~4.6 km out and back (via #2), kept: you asked to keep it",
+    "drives ~10.3 km out and back (near 33.93238,-96.7786); move that point onto the loop",
+    "drives ~4.7 km out and back (via #4), kept: curvy road"
    ]
   },
   {
@@ -930,9 +936,9 @@
     2
    ],
    "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts.",
-   "twisty": 3,
-   "loopMin": 89,
-   "loopMi": 54,
+   "twisty": 4,
+   "loopMin": 99,
+   "loopMi": 56,
    "roads": [
     "W Main St",
     "TX-387",
@@ -944,11 +950,12 @@
     "Lois Rd E"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-06T15:16:28+00:00",
-   "buildKey": "ba2e4d13018e",
+   "builtAt": "2026-12-06T15:22:04+00:00",
+   "buildKey": "6d594bf8e9e0",
    "approachMin": 36,
    "warnings": [
-    "drives ~2.9 km out and back (via #1), kept: you asked to keep it"
+    "drives ~3.8 km out and back (via #1), kept: you asked to keep it",
+    "drives ~1.4 km out and back (via #2), kept: you asked to keep it"
    ]
   },
   {
