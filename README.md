@@ -40,31 +40,30 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 The app is fully static: all routing happens ahead of time in a GitHub Actions pipeline, so the phone needs no API keys and there's no backend to run.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Build["Build: GitHub Actions, on every push"]
-        direction TB
         L["data/loops.json<br/>start + waypoints"] --> P["build_loops.py"]
         G["gpx-inbox/*.gpx"] --> P
-        P <-->|"routes, speed limits,<br/>gas stations"| TT[("TomTom<br/>Routing & Search")]
-        P <-->|"what's at the end<br/>of a dead end?"| OSM[("OpenStreetMap<br/>Overpass")]
-        P --> Q["Route post-processing<br/>no-repeat · U-turn fixes ·<br/>curviness · driver notes"]
+        TT[("TomTom<br/>Routing & Search")] -->|"routes, speed limits,<br/>gas stations"| P
+        OSM[("OpenStreetMap<br/>Overpass")] -->|"what's at the end<br/>of a dead end?"| P
+        P --> Q["Route post-processing<br/>no-repeat · U-turn fixes · curviness · driver notes"]
         Q --> R["data/routes/*.json"]
     end
 
-    R -->|"commit + deploy"| GP["GitHub Pages"]
+    R -->|"commit + deploy"| GP["GitHub Pages<br/>static hosting"]
 
     subgraph Phone["iPhone: installable web app"]
-        direction TB
         UI["app.js<br/>list · loop page · drive view"]
         NAV["nav.js<br/>map matching · cues · off-route"]
         GEO["geo.js<br/>geometry · sun position"]
         SW["Service worker<br/>offline app + map tiles"]
         UI --> NAV --> GEO
+        SW --> UI
     end
 
     GP --> UI
     GPS(("GPS")) --> NAV
-    T[("OpenFreeMap<br/>vector tiles")] --> SW --> UI
+    T[("OpenFreeMap<br/>vector tiles")] --> SW
 ```
 
 **Design choices**
