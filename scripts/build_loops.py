@@ -73,7 +73,7 @@ STRETCH_MIN = 15          # minutes one way, at least
 STRETCH_MIN_CURVES = 4    # on the 1-5 Curves scale (town streets don't count)
 STRETCH_APPROACH_MAX = 60 # minutes from home to the nearer end
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
-UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN"}
+UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN", "ROUNDABOUT_BACK"}  # ROUNDABOUT_BACK: all the way round and back
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
 UTURN_NEAR_M = 2500   # a turnaround this close to a stop is that stop's doing
 UTURN_BACKOFF_M = 60  # move the stop this far before the junction where the dead end starts
@@ -84,7 +84,7 @@ OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private
             "https://overpass.kumi.systems/api/interpreter")
 SCENERY_RADIUS_M = 500
 JOG_GAP_M = 150         # a jog: the route leaves a road and rejoins it within this distance of where it left...
-JOG_DETOUR_M = (500, 4000)  # ...after this much driving, still heading the same way
+JOG_DETOUR_M = (120, 4000)  # ...after this much driving, still heading the same way (120 m: a pull-in round a side street or lot)
 UTURN_ENDS_MAX_M = 600  # the start/finish may move only this far: drivers are sent to the loop's start pin
 SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
 SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}

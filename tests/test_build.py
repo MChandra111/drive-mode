@@ -417,6 +417,31 @@ class JogTests(unittest.TestCase):
         self.assertEqual(len(asked[0]), 4)  # the pin went in
         self.assertEqual(B.jogs(best[0]), [])
 
+    def test_small_pull_in_is_a_jog(self):
+        # Off the road into a lot or side street, round and straight back on 20 m further along.
+        coords = path([(10000, 0, 100), (0, 100, 4), (20, 0, 1), (0, -100, 4), (10000, 0, 100)])
+        js = B.jogs(coords)
+        self.assertEqual(len(js), 1)
+        self.assertLess(js[0][1] - js[0][0], 400)
+
+    def test_cul_de_sac_pull_in_moves_the_stop(self):
+        # 120 m up a cul-de-sac, round the bulb, back out the way you came.
+        bulb = [[START[0] + 10000 * DLNG + 25 * math.sin(a / 12 * 2 * math.pi) * DLNG,
+                 START[1] + 145 * DLAT - 25 * math.cos(a / 12 * 2 * math.pi) * DLAT] for a in range(13)]
+        coords = path([(10000, 0, 100), (0, 120, 6)]) + bulb[1:] + path([(0, -120, 6), (10000, 0, 100)], start=bulb[-1])[1:]
+        stop = [START[0] + 10000 * DLNG, START[1] + 160 * DLAT]
+        pts = [list(START), stop, coords[-1]]
+        parsed = B.parse_route(tt_route(coords)["routes"][0])
+        self.assertTrue(B.uturns(coords, []))
+        moves, _ = B._uturn_moves(pts, parsed)
+        self.assertIn(1, moves)
+        self.assertLess(abs(moves[1][1] - START[1]) / DLAT, 5)  # on the main road
+
+    def test_roundabout_back_counts_as_a_u_turn(self):
+        coords = path([(20000, 0, 200)])
+        found = B.uturns(coords, [{"d": 9000, "maneuver": "ROUNDABOUT_BACK", "msg": "At the roundabout go back"}])
+        self.assertEqual([u["tipM"] for u in found], [9000])
+
     def test_isolated_bends_are_not_curvy(self):
         # A straight road with one 30-degree dogleg every 1.5 km: bends, but never one after another.
         moves = []
