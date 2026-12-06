@@ -72,6 +72,8 @@ LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
 STRETCH_MIN = 15          # minutes one way, at least
 STRETCH_MIN_CURVES = 4    # on the 1-5 Curves scale (town streets don't count)
 STRETCH_APPROACH_MAX = 90 # minutes from home to the nearer end
+APPROACH_AVOID = []       # the drive to the start may use toll roads and highways (the drives themselves skip tolls)
+APPROACH_VERSION = 2      # bump to re-time every drive from home with --pending, without rerouting (2: tolls allowed)
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
 UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN", "ROUNDABOUT_BACK"}  # ROUNDABOUT_BACK: all the way round and back
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
@@ -1110,10 +1112,21 @@ def build_stretch(loop, key, home, extra, fetch=http_fetch, log=print):
     if home:
         time.sleep(0.3)
         try:
-            a = route([home, loop["end"]], key, route_type="fastest", avoid=["tollRoads"], instructions=False, fetch=fetch)
-            loop["approachEndMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+            loop["approachEndMin"] = approach_min(home, loop["end"], key, fetch)
         except RuntimeError as e:
             warn.append(f"couldn't time the drive from home to the far end ({str(e)[:120]})")
+    warn += stretch_verdict(loop)
+    return rd, warn
+
+
+def approach_min(home, point, key, fetch=http_fetch):
+    """Minutes from home to a point, the fastest way (toll roads allowed: see APPROACH_AVOID)."""
+    a = route([home, point], key, route_type="fastest", avoid=APPROACH_AVOID, instructions=False, fetch=fetch)
+    return round(a["summary"]["travelTimeInSeconds"] / 60)
+
+
+def stretch_verdict(loop):
+    """Sets loop["qualifies"] from the stretch bar; returns the warning when it doesn't qualify."""
     near = min(v for v in (loop.get("approachMin"), loop.get("approachEndMin"), 10 ** 6) if v is not None)
     why = []
     if min(loop["loopMin"], loop["backMin"]) < STRETCH_MIN:
@@ -1123,9 +1136,7 @@ def build_stretch(loop, key, home, extra, fetch=http_fetch, log=print):
     if near != 10 ** 6 and near > STRETCH_APPROACH_MAX:
         why.append(f"{near} min from home (needs {STRETCH_APPROACH_MAX} or less)")
     loop["qualifies"] = not why
-    if why:
-        warn.append("not shown in the app: " + "; ".join(why))
-    return rd, warn
+    return ["not shown in the app: " + "; ".join(why)] if why else []
 
 
 def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
@@ -1184,8 +1195,8 @@ def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
     if home:  # timing the drive from home is a bonus: never lose a built loop over it
         time.sleep(0.3)
         try:
-            a = route([home, loop["start"]], key, route_type="fastest", avoid=["tollRoads"], instructions=False, fetch=fetch)
-            loop["approachMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+            loop["approachMin"] = approach_min(home, loop["start"], key, fetch)
+            loop["approachKey"] = APPROACH_VERSION
         except RuntimeError as e:
             warn.append(f"couldn't time the drive from home ({str(e)[:120]}); kept the old time")
     return route_doc, warn
@@ -1207,6 +1218,41 @@ def limit_warnings(loop, route_doc):
             hint = f"; to keep it anyway add {s['nearVia']} to keepOutAndBack" if s["nearVia"] else ""
             w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop{hint}")
     return w
+
+
+_APPROACH_NOTES = ("couldn't time the drive from home", "not shown in the app:", "approach ")
+
+
+def retime(loop, key, home, fetch=http_fetch, log=print):
+    """Re-time the drive from home to a built drive's start (and a stretch's far end) without rerouting it:
+    one or two TomTom requests instead of a rebuild. Refreshes the stretch bar and the approach notes."""
+    try:
+        start = approach_min(home, loop["start"], key, fetch)
+        end = None
+        if is_stretch(loop):
+            time.sleep(0.3)
+            end = approach_min(home, loop["end"], key, fetch)
+    except RuntimeError as e:
+        log(f"      couldn't re-time {loop['id']} ({str(e)[:80]}); kept the old time")
+        return False
+    was = (loop.get("approachMin"), loop.get("approachEndMin"))
+    loop["approachMin"] = start
+    if end is not None:
+        loop["approachEndMin"] = end
+    loop["approachKey"] = APPROACH_VERSION
+    notes = [w for w in loop.get("warnings", []) if not w.startswith(_APPROACH_NOTES)]
+    if is_stretch(loop):
+        notes += stretch_verdict(loop)
+    if start > APPROACH_MAX:
+        notes.append(f"approach {start} min is over ~3 h")
+    loop["warnings"] = notes
+    log(f"  re-timed {loop['id']}: {was[0]} -> {start} min" + (f" (far end {was[1]} -> {end})" if end is not None else ""))
+    return True
+
+
+def stale_times(loops, home):
+    """Built drives timed from home before APPROACH_VERSION changed."""
+    return [l for l in loops if home and l.get("routeBuilt") and l.get("approachKey") != APPROACH_VERSION]
 
 
 def fill_stops(loops, fetch=http_fetch, log=print):
@@ -1270,7 +1316,16 @@ def main(argv=None, fetch=http_fetch):
     filled = fill_stops(loops, fetch)
     if filled:
         save()
+    retimed = 0
+    for loop in stale_times([l for l in loops if l not in todo], home):  # cheap: no rerouting
+        retimed += retime(loop, key, home, fetch)
+        save()
+        time.sleep(0.3)
     if not todo:
+        if retimed:
+            print(f"Nothing to build. Re-timed {retimed} drive(s) from home.")
+            write_summary([f"## Routes: nothing to build, re-timed {retimed} drive(s) from home", *_summary])
+            return 0
         print("Nothing to build." + (f" Added stops to {filled} drive(s)." if filled else ""))
         write_summary(["## Routes: nothing new to build (all loops up to date)"])
         return 0
@@ -1304,8 +1359,10 @@ def main(argv=None, fetch=http_fetch):
         save()
         time.sleep(0.3)  # free tier allows ~5 requests/second
 
-    print(f"\nDone. Built {built}, failed {failed}, {problems} warning(s). Commit data/ and push to update the site.")
-    write_summary([f"## Routes: built {built}, failed {failed}, {problems} warning(s)", *_summary])
+    print(f"\nDone. Built {built}, failed {failed}, {problems} warning(s)"
+          + (f", re-timed {retimed} from home" if retimed else "") + ". Commit data/ and push to update the site.")
+    write_summary([f"## Routes: built {built}, failed {failed}, {problems} warning(s)"
+                   + (f", re-timed {retimed}" if retimed else ""), *_summary])
     return 1 if failed and not built else 0
 
 

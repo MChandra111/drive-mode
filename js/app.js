@@ -244,7 +244,7 @@ function renderList() {
     $("#sliders").classList.toggle("hidden", stretches);
     $("#tabNote").textContent = stretches
       ? "Single roads worth driving end to end, either way: at least 15 minutes long and among the curviest near home."
-      : "Every route skips tolls, and the loops skip highways.";
+      : "The drives skip tolls and the loops skip highways. Times to the start allow toll roads.";
     $("#hideLabel").textContent = `Hide ${word} I've driven`;
     const away = (l) => (here ? Math.min(G.haversine(here.pos, l.start), l.end ? G.haversine(here.pos, l.end) : Infinity) : 0);
     const bySort = {
