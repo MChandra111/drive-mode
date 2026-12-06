@@ -3,53 +3,6 @@
  "note": "Coordinates are [lng, lat]. Edit start/via here, then run scripts/build_loops.py.",
  "loops": [
   {
-   "id": "loop-lucas",
-   "order": 1,
-   "name": "Lucas & Parker Back Roads",
-   "startName": "Lucas",
-   "start": [
-    -96.5763,
-    33.0843
-   ],
-   "via": [
-    [
-     -96.6214,
-     33.0568
-    ],
-    [
-     -96.5503,
-     33.0412
-    ],
-    [
-     -96.5235,
-     33.1003
-    ]
-   ],
-   "approachMin": 24,
-   "loopMin": 38,
-   "loopMi": 23,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "FM-2551",
-    "E Parker Rd",
-    "FM-2514",
-    "FM-1378",
-    "FM-3286",
-    "Farm to Market 3286",
-    "Snider Ln",
-    "Winningkoff Rd"
-   ],
-   "builtAt": "2026-12-06T02:47:27+00:00",
-   "buildKey": "fe1fa4bab56f",
-   "warnings": [
-    "drives ~0.2 km out and back (via #2); move that point onto the loop; to keep it anyway add 2 to keepOutAndBack",
-    "drives ~0.7 km out and back (near 33.08608,-96.56847), kept: curvy road",
-    "drives ~2.1 km out and back (via #3), kept: leads to Lavon Lake"
-   ],
-   "twisty": 3
-  },
-  {
    "id": "loop-rr-dam",
    "order": 2,
    "name": "Ray Roberts Dam Quickie",
@@ -803,6 +756,74 @@
    "buildKey": "fc64cd8533d7",
    "warnings": [],
    "twisty": 4
+  },
+  {
+   "id": "stretch-fm455",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 101,
+   "name": "FM 455 through Weston",
+   "startName": "Celina",
+   "endName": "Anna",
+   "start": [
+    -96.7845,
+    33.3246
+   ],
+   "end": [
+    -96.552,
+    33.3445
+   ],
+   "via": [
+    [
+     -96.7315,
+     33.3317
+    ],
+    [
+     -96.6408,
+     33.3602
+    ],
+    [
+     -96.6198,
+     33.3628
+    ]
+   ],
+   "approachMin": null,
+   "loopMin": 30,
+   "loopMi": 17,
+   "blurb": "FM 455 winds east out of Celina through Weston, the curviest stretch of road near home.",
+   "routeBuilt": false
+  },
+  {
+   "id": "stretch-preston",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 102,
+   "name": "Preston Peninsula (TX 289)",
+   "startName": "Pottsboro",
+   "endName": "Preston Peninsula",
+   "start": [
+    -96.6692,
+    33.759
+   ],
+   "end": [
+    -96.638,
+    33.8826
+   ],
+   "via": [
+    [
+     -96.6775,
+     33.8151
+    ],
+    [
+     -96.6792,
+     33.8433
+    ]
+   ],
+   "approachMin": null,
+   "loopMin": 20,
+   "loopMi": 10,
+   "blurb": "TX 289 (Preston Bend Rd) runs up the wooded Preston Peninsula into Lake Texoma.",
+   "routeBuilt": false
   }
  ]
 }
