@@ -12,6 +12,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 ## Layout
 - `index.html`, `css/app.css`, `js/app.js` (UI), `js/nav.js` (map matching, cues, off-route), `js/geo.js` (geometry, sun): static PWA, vanilla ES modules, no framework, no build step. MapLibre GL + OpenFreeMap tiles.
 - `sw.js`: service worker. App files network-first (3 s, then saved copy), `data/` network-first, tiles cache-first.
+- Save for offline: `js/tiles.js` (pure: corridor → tile list, size estimate), `js/offline.js` (downloads into the `dm-saved` cache, bookkeeping in localStorage `dm-offline`). `sw.js` reads `dm-saved` when the network can't answer; saved tiles are keyed without OpenFreeMap's weekly version. The everyday `dm-tiles` cache is trimmed to the newest 1,500 tiles.
 - `scripts/build_loops.py`: route builder, Python 3.12 **standard library only**. TomTom Routing + Search Along Route; OpenStreetMap Overpass for scenery.
 - `scripts/discover_roads.py`: road discovery (taste-model Phase 1), run by hand, not in the build. OSM roads for a `--bbox=w,s,e,n` → sections between junctions, scored for curves, woods (ESA WorldCover tree cover, range-read from its COGs on S3; OSM woods fallback) and hills → `discovery/` (map, GeoJSON, list; gitignored). Caches Overpass tiles, terrain and tree-cover tiles in `.cache/discover/`.
 - `scripts/audit_loops.py`: drive audit, run by hand. Cuts each built route into sections by road, scores them with the discovery scoring (plus a subdivision-streets penalty), flags weak ones and suggests nearby swaps with via points → `discovery/audit.md`, `.html`, `.json`. Shares `.cache/discover/`.
@@ -22,7 +23,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 
 ## Commands
 - Python tests: `python -m unittest discover tests`
-- JS tests: `node --test tests/nav.test.mjs tests/ratings.test.mjs`
+- JS tests: `node --test tests/*.test.mjs`
 - Local app: `.claude/launch.json` config `drive-mode` (python http.server on 8765). The browser caches hard: `fetch(f, {cache: 'reload'})` the changed files before reloading. The service worker only registers on https, so localhost has none.
 - Preview a drive: `#/drive/<id>[/rev]/sim` (15× speed, `SIM_X` in app.js).
 
