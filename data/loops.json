@@ -36,8 +36,8 @@
     "FM-2164",
     "Gribble Springs Rd"
    ],
-   "builtAt": "2026-12-06T04:46:31+00:00",
-   "buildKey": "a60b57510ce1",
+   "builtAt": "2026-12-06T04:49:36+00:00",
+   "buildKey": "b6bf7e007728",
    "warnings": [],
    "twisty": 1
   },
@@ -65,7 +65,7 @@
     ]
    ],
    "approachMin": 47,
-   "loopMin": 38,
+   "loopMin": 42,
    "loopMi": 20,
    "blurb": "",
    "routeBuilt": true,
@@ -75,15 +75,13 @@
     "David Fort Rd",
     "FM-1830",
     "E Hickory Hill Rd",
-    "FM-407",
-    "Simmons Rd",
-    "Rancho Vista Dr"
+    "Post Oak Rd",
+    "Summit Dr",
+    "Knollridge Dr"
    ],
-   "builtAt": "2026-12-06T04:46:33+00:00",
-   "buildKey": "80eaecc786d9",
-   "warnings": [
-    "drives ~17.3 km out and back (via #2), kept: curvy road"
-   ],
+   "builtAt": "2026-12-06T04:49:38+00:00",
+   "buildKey": "f76958b208a5",
+   "warnings": [],
    "twisty": 4
   },
   {
@@ -120,8 +118,8 @@
     "TX-5",
     "Outer Loop Rd"
    ],
-   "builtAt": "2026-12-06T04:46:36+00:00",
-   "buildKey": "ca0566175a35",
+   "builtAt": "2026-12-06T04:49:40+00:00",
+   "buildKey": "bed43da7ac41",
    "warnings": [],
    "twisty": 4
   },
@@ -163,8 +161,8 @@
     "FM-922",
     "FM-1307"
    ],
-   "builtAt": "2026-12-06T04:46:38+00:00",
-   "buildKey": "a7d942c83b29",
+   "builtAt": "2026-12-06T04:49:43+00:00",
+   "buildKey": "80a0b537e1f7",
    "warnings": [],
    "twisty": 1
   },
@@ -192,26 +190,26 @@
     ]
    ],
    "approachMin": 108,
-   "loopMin": 67,
-   "loopMi": 40,
+   "loopMin": 46,
+   "loopMi": 32,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
     "FM-205",
-    "Park Road 59",
     "FM-51",
     "County Road 1006",
-    "US-67 S",
-    "Parish Road 746",
     "US-67 N",
-    "County Road 1005"
+    "Live Oak St",
+    "NE Vernon St",
+    "W Mustang St",
+    "TX-144"
    ],
-   "builtAt": "2026-12-06T04:46:41+00:00",
-   "buildKey": "c308201a6075",
+   "builtAt": "2026-12-06T04:50:30+00:00",
+   "buildKey": "18f70579b08b",
    "warnings": [
-    "drives ~38.3 km out and back (via #3), kept: curvy road"
+    "drives ~3.0 km out and back (via #2), kept: leads to Paluxy River"
    ],
-   "twisty": 5
+   "twisty": 4
   },
   {
    "id": "loop-lavon",
@@ -251,8 +249,8 @@
     "Elevon Pkwy",
     "County Road 543"
    ],
-   "builtAt": "2026-12-06T04:46:44+00:00",
-   "buildKey": "9b60ea2c874f",
+   "builtAt": "2026-12-06T04:50:33+00:00",
+   "buildKey": "8953368ec971",
    "warnings": [],
    "twisty": 1
   },
@@ -294,10 +292,10 @@
     "TX-289",
     "Fort Worth Dr"
    ],
-   "builtAt": "2026-12-06T04:46:47+00:00",
-   "buildKey": "dc5f5d1687f6",
+   "builtAt": "2026-12-06T04:50:35+00:00",
+   "buildKey": "f6f2efbfbf8f",
    "warnings": [
-    "drives ~11.8 km out and back (via #2), kept: curvy road"
+    "drives ~7.8 km out and back (via #2), kept: curvy road"
    ],
    "twisty": 4
   },
@@ -339,8 +337,8 @@
     "S 4th Ave",
     "OK-110"
    ],
-   "builtAt": "2026-12-06T04:46:49+00:00",
-   "buildKey": "f63436c90313",
+   "builtAt": "2026-12-06T04:50:38+00:00",
+   "buildKey": "1b6036db6a0d",
    "warnings": [
     "drives ~3.5 km out and back (via #1), kept: curvy road"
    ],
@@ -373,8 +371,8 @@
     ]
    ],
    "approachMin": 106,
-   "loopMin": 80,
-   "loopMi": 68,
+   "loopMin": 94,
+   "loopMi": 78,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
@@ -387,12 +385,12 @@
     "FM-4",
     "TX-254"
    ],
-   "builtAt": "2026-12-06T04:46:54+00:00",
-   "buildKey": "b5fc6da3bce3",
+   "builtAt": "2026-12-06T04:50:42+00:00",
+   "buildKey": "754020b795de",
    "warnings": [
-    "drives ~63.8 km out and back (via #3); move that point onto the loop; to keep it anyway add 3 to keepOutAndBack"
+    "drives ~2.8 km out and back (via #3), kept: curvy road"
    ],
-   "twisty": 1
+   "twisty": 2
   },
   {
    "id": "loop-bridgeport",
@@ -436,8 +434,8 @@
     "FM-1810",
     "TX-101"
    ],
-   "builtAt": "2026-12-06T04:46:57+00:00",
-   "buildKey": "703852d71bf1",
+   "builtAt": "2026-12-06T04:50:45+00:00",
+   "buildKey": "cb05b8eab3df",
    "warnings": [],
    "twisty": 1
   },
@@ -465,8 +463,8 @@
     ]
    ],
    "approachMin": 99,
-   "loopMin": 61,
-   "loopMi": 45,
+   "loopMin": 86,
+   "loopMi": 72,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
@@ -475,16 +473,14 @@
     "FM-56",
     "FM-205",
     "TX-144",
-    "Grace St",
-    "E Walnut St",
-    "Van Zandt Rd"
+    "FM-203",
+    "County Road 2010",
+    "US-67 N"
    ],
-   "builtAt": "2026-12-06T04:47:03+00:00",
-   "buildKey": "6566ee61e270",
-   "warnings": [
-    "drives ~24.9 km out and back (via #1); move that point onto the loop; to keep it anyway add 1 to keepOutAndBack"
-   ],
-   "twisty": 2
+   "builtAt": "2026-12-06T04:50:48+00:00",
+   "buildKey": "3e71b26d402a",
+   "warnings": [],
+   "twisty": 3
   },
   {
    "id": "loop-ray-roberts",
@@ -528,8 +524,8 @@
     "County Road 103",
     "County Road 105"
    ],
-   "builtAt": "2026-12-06T04:47:05+00:00",
-   "buildKey": "b2692ac3fa3c",
+   "builtAt": "2026-12-06T04:50:50+00:00",
+   "buildKey": "eca6a0152c2e",
    "warnings": [],
    "twisty": 2
   },
@@ -557,8 +553,8 @@
     ]
    ],
    "approachMin": 62,
-   "loopMin": 95,
-   "loopMi": 76,
+   "loopMin": 104,
+   "loopMi": 74,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
@@ -566,16 +562,14 @@
     "FM-1630",
     "FM-373",
     "W 4th St",
-    "N Elm St",
-    "FM-677",
-    "FM-455",
-    "Perryman Cemetery"
+    "N Maple St",
+    "US-82 W",
+    "County Road 300",
+    "County Road 341"
    ],
-   "builtAt": "2026-12-06T04:47:45+00:00",
-   "buildKey": "126420abb995",
-   "warnings": [
-    "drives ~99.0 km out and back (via #3), kept: leads to Hornet Park"
-   ],
+   "builtAt": "2026-12-06T04:51:24+00:00",
+   "buildKey": "13f17bd55dc6",
+   "warnings": [],
    "twisty": 1
   },
   {
@@ -602,24 +596,23 @@
     ]
    ],
    "approachMin": 154,
-   "loopMin": 124,
-   "loopMi": 85,
+   "loopMin": 80,
+   "loopMi": 52,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
+    "W 3rd St",
     "US-259 N",
-    "Stevens Gap Rd",
-    "Greenling Rd",
-    "Halibut Bay Rd",
-    "Chinook Rd",
     "51300",
     "310",
-    "Eagle Fork Rd"
+    "Indian Highway 144",
+    "Bethel Cutoff Rd",
+    "US-259 S"
    ],
-   "builtAt": "2026-12-06T04:47:49+00:00",
-   "buildKey": "58dea7a329ca",
+   "builtAt": "2026-12-06T04:52:12+00:00",
+   "buildKey": "e2cece2adf00",
    "warnings": [
-    "drives ~90.6 km out and back (via #3); move that point onto the loop; to keep it anyway add 3 to keepOutAndBack"
+    "drives ~38.0 km out and back (near 34.3424,-94.81845), kept: curvy road"
    ],
    "twisty": 3
   },
@@ -665,8 +658,8 @@
     "FM-2201",
     "FM-4"
    ],
-   "builtAt": "2026-12-06T04:47:54+00:00",
-   "buildKey": "a6779c03b17e",
+   "builtAt": "2026-12-06T04:52:15+00:00",
+   "buildKey": "5058e979be32",
    "warnings": [],
    "twisty": 1
   },
@@ -708,8 +701,8 @@
     "N Main St",
     "NE 1st St"
    ],
-   "builtAt": "2026-12-06T04:47:57+00:00",
-   "buildKey": "36b7872d7121",
+   "builtAt": "2026-12-06T04:52:19+00:00",
+   "buildKey": "3e35679c83fc",
    "warnings": [],
    "twisty": 1
   },
@@ -751,8 +744,8 @@
     "N 12th St",
     "AR-8"
    ],
-   "builtAt": "2026-12-06T04:48:00+00:00",
-   "buildKey": "9a530d52205a",
+   "builtAt": "2026-12-06T04:52:22+00:00",
+   "buildKey": "6cb2c49fa07b",
    "warnings": [],
    "twisty": 4
   },
@@ -795,8 +788,8 @@
    "roads": [
     "FM-455"
    ],
-   "builtAt": "2026-12-06T04:48:02+00:00",
-   "buildKey": "57e5790ddcc9",
+   "builtAt": "2026-12-06T04:52:24+00:00",
+   "buildKey": "bb04d0d2cb99",
    "backMin": 27,
    "approachEndMin": 30,
    "qualifies": true,
@@ -841,8 +834,8 @@
     "Connecting Rd",
     "Preston Bend Rd"
    ],
-   "builtAt": "2026-12-06T04:48:04+00:00",
-   "buildKey": "2c70b252097e",
+   "builtAt": "2026-12-06T04:52:26+00:00",
+   "buildKey": "67f7b92acd00",
    "backMin": 17,
    "approachEndMin": 64,
    "qualifies": true,
