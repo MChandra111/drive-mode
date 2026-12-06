@@ -1,0 +1,75 @@
+# On every push to main: import any GPX files in gpx-inbox/, build new or edited loops with TomTom,
+# commit the results back, and publish the site to GitHub Pages.
+# Needs: Settings -> Pages -> Source = "GitHub Actions", and a repository secret TOMTOM_KEY
+# (optional secret DRIVE_MODE_HOME = "lng,lat" to time the drive from home to each start).
+name: Build routes and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebuild_all:
+        description: "Rebuild every loop (uses ~20-40 TomTom requests)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Import GPX files and build loops
+        continue-on-error: true # a TomTom hiccup shouldn't block deploying the site
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+          DRIVE_MODE_HOME: ${{ secrets.DRIVE_MODE_HOME }}
+          REBUILD_ALL: ${{ inputs.rebuild_all }}
+        run: |
+          if [ -z "$TOMTOM_KEY" ]; then
+            echo "::warning::No TOMTOM_KEY secret set, so routes were not built. Add it under Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+          if [ "$REBUILD_ALL" = "true" ]; then
+            python3 scripts/build_loops.py
+          else
+            python3 scripts/build_loops.py --pending
+          fi
+
+      - name: Save built data to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data gpx-inbox
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "Build routes [skip ci]"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,540 @@
+#!/usr/bin/env python3
+"""Build Drive Mode route data from TomTom Routing (locally or in the GitHub Action).
+
+Two kinds of loops live in data/loops.json:
+  * waypoint loops: start + via points, routed with routeType=thrilling, no tolls, no motorways;
+  * GPX loops: imported from a .gpx file; the route follows your GPX line and TomTom adds the turns.
+
+What a run does:
+  1. Imports every .gpx in gpx-inbox/ as a new loop (name and start town filled in automatically)
+     and moves the file to data/gpx/<id>.gpx.
+  2. Builds data/routes/<id>.json (road line + spoken turns) for the loops it's asked to build,
+     and updates loopMin / loopMi / roads / warnings in data/loops.json.
+  3. Optionally re-times the drive from home (--home or DRIVE_MODE_HOME), never saving home anywhere.
+
+Usage:
+  export TOMTOM_KEY=your_key
+  python3 scripts/build_loops.py                # import inbox + build everything
+  python3 scripts/build_loops.py --pending      # import inbox + build only new or edited loops
+  python3 scripts/build_loops.py --only loop-arbuckles
+  python3 scripts/build_loops.py --home "-96.7970,32.7767"
+  python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
+
+Standard library only. A loop costs 1-3 requests (+1 with --home, +1 to name a GPX start town)
+of TomTom's 2,500 free requests per day.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOOPS_FILE = ROOT / "data" / "loops.json"
+ROUTES_DIR = ROOT / "data" / "routes"
+GPX_DIR = ROOT / "data" / "gpx"
+INBOX = ROOT / "gpx-inbox"
+API = "https://api.tomtom.com/routing/1/calculateRoute/{locs}/json"
+REVGEO = "https://api.tomtom.com/search/2/reverseGeocode/{lat:.6f},{lng:.6f}.json"
+BUILD_VERSION = 2  # bump to force every loop to rebuild with --pending
+
+LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
+SKIP_TYPES = {"LOCATION_WAYPOINT", "LOCATION_DEPARTURE"}
+SKIP_MANEUVERS = {"WAYPOINT_LEFT", "WAYPOINT_RIGHT", "WAYPOINT_REACHED", "DEPART"}
+FIDELITY_OK = 0.95      # share of the GPX line the built route must stay within FIDELITY_M of
+FIDELITY_M = 40.0
+STATE_ABBR = {"Texas": "TX", "Oklahoma": "OK", "Arkansas": "AR", "Louisiana": "LA", "New Mexico": "NM", "Kansas": "KS"}
+
+
+# ---------------------------------------------------------------- geometry
+def haversine(a, b):
+    r = 6371008.8
+    la1, la2 = math.radians(a[1]), math.radians(b[1])
+    dla, dlo = la2 - la1, math.radians(b[0] - a[0])
+    s = math.sin(dla / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin(dlo / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(s)))
+
+
+def bearing(a, b):
+    la1, la2 = math.radians(a[1]), math.radians(b[1])
+    dlo = math.radians(b[0] - a[0])
+    y = math.sin(dlo) * math.cos(la2)
+    x = math.cos(la1) * math.sin(la2) - math.sin(la1) * math.cos(la2) * math.cos(dlo)
+    return (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+def line_length(coords):
+    return sum(haversine(a, b) for a, b in zip(coords, coords[1:]))
+
+
+def resample(coords, step=25.0):
+    """Points every `step` metres along the line: ((lng, lat), distance along, heading)."""
+    out, carry, total = [], 0.0, 0.0
+    for a, b in zip(coords, coords[1:]):
+        seg = haversine(a, b)
+        if seg == 0:
+            continue
+        hdg = bearing(a, b)
+        d = carry
+        while d < seg:
+            t = d / seg
+            out.append(((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), total + d, hdg))
+            d += step
+        carry = d - seg
+        total += seg
+    if coords:
+        out.append(((coords[-1][0], coords[-1][1]), total, out[-1][2] if out else 0.0))
+    return out
+
+
+def thin(coords, min_gap_m):
+    """Drop points closer than min_gap_m to the previous kept point (always keep the last)."""
+    if not coords:
+        return []
+    out = [coords[0]]
+    for p in coords[1:]:
+        if haversine(out[-1], p) >= min_gap_m:
+            out.append(p)
+    if out[-1] != coords[-1]:
+        out.append(coords[-1])
+    return out
+
+
+def every(coords, spacing_m):
+    """Points spaced ~spacing_m apart along the line, excluding both ends."""
+    pts = [p for p, d, _ in resample(coords, spacing_m)]
+    return pts[1:-1]
+
+
+class Grid:
+    """Tiny spatial index for 'is anything within N metres of this point'."""
+    def __init__(self, pts, cell=0.0005):
+        self.cell, self.cells = cell, {}
+        for p in pts:
+            self.cells.setdefault((int(p[0] // cell), int(p[1] // cell)), []).append(p)
+
+    def near(self, p, metres):
+        cx, cy = int(p[0] // self.cell), int(p[1] // self.cell)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for q in self.cells.get((cx + dx, cy + dy), ()):
+                    if haversine(p, q) <= metres:
+                        return True
+        return False
+
+
+def fidelity(reference, built, metres=FIDELITY_M):
+    """How closely two lines match: min of (share of reference near built, share of built near reference)."""
+    ref = [p for p, _, _ in resample(reference, 100)]
+    out = [p for p, _, _ in resample(built, 100)]
+    if not ref or not out:
+        return 0.0
+    g_built = Grid([p for p, _, _ in resample(built, 10)])
+    g_ref = Grid([p for p, _, _ in resample(reference, 10)])
+    a = sum(g_built.near(p, metres) for p in ref) / len(ref)
+    b = sum(g_ref.near(p, metres) for p in out) / len(out)
+    return min(a, b)
+
+
+def find_spurs(coords, via, step=25.0, near_m=20.0, min_gap_m=200.0, min_len_m=150.0):
+    """Stretches the route drives out and then back over in the opposite direction."""
+    samples = resample(coords, step)[:-1]
+    if not samples:
+        return []
+    cell = 0.0003
+    grid: dict[tuple[int, int], list[int]] = {}
+    for i, (p, _, _) in enumerate(samples):
+        grid.setdefault((int(p[0] / cell), int(p[1] / cell)), []).append(i)
+
+    partner = [None] * len(samples)
+    for i, (p, d, h) in enumerate(samples):
+        cx, cy = int(p[0] / cell), int(p[1] / cell)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in grid.get((cx + dx, cy + dy), ()):
+                    q, dj, hj = samples[j]
+                    if abs(dj - d) < min_gap_m:
+                        continue
+                    diff = abs((h - hj + 180) % 360 - 180)
+                    if diff > 150 and haversine(p, q) < near_m:
+                        if partner[i] is None or abs(dj - d) < abs(partner[i] - d):
+                            partner[i] = dj
+
+    spurs, run = [], []
+    for i, (p, d, _) in enumerate(samples):
+        if partner[i] is not None and partner[i] > d:
+            run.append(i)
+            continue
+        if run:
+            spurs.append(run)
+            run = []
+    if run:
+        spurs.append(run)
+
+    result = []
+    for run in spurs:
+        length = samples[run[-1]][1] - samples[run[0]][1] + step
+        if length < min_len_m:
+            continue
+        tip = samples[run[-1]][0]
+        nearest = None
+        if via:
+            k, v = min(enumerate(via), key=lambda kv: haversine(tip, kv[1]))
+            if haversine(tip, v) < 2500:
+                nearest = k + 1
+        result.append({"lengthM": round(length), "atM": round(samples[run[0]][1]),
+                       "tip": [round(tip[0], 5), round(tip[1], 5)], "nearVia": nearest})
+    return result
+
+
+# ---------------------------------------------------------------- GPX
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_gpx(text):
+    """GPX text -> (name or None, [[lng, lat], ...]). Uses track points, else route points, else waypoints."""
+    root = ET.fromstring(text)
+    name = None
+    for el in root.iter():
+        if _local(el.tag) == "name" and el.text and el.text.strip():
+            name = el.text.strip()
+            break
+
+    def pts(tag):
+        out = []
+        for el in root.iter():
+            if _local(el.tag) == tag:
+                try:
+                    out.append([float(el.attrib["lon"]), float(el.attrib["lat"])])
+                except (KeyError, ValueError):
+                    pass
+        return out
+
+    coords = pts("trkpt") or pts("rtept") or pts("wpt")
+    coords = [c for i, c in enumerate(coords) if i == 0 or c != coords[i - 1]]
+    if len(coords) < 2:
+        raise ValueError("GPX has fewer than 2 points")
+    return name, coords
+
+
+def slugify(s):
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return s[:40].strip("-") or "gpx"
+
+
+def short_place(addr):
+    town = addr.get("municipality") or addr.get("municipalitySubdivision") or addr.get("countrySecondarySubdivision")
+    state = addr.get("countrySubdivision", "")
+    state = STATE_ABBR.get(state, state)
+    if not town:
+        return None
+    return town if state in ("TX", "") else f"{town}, {state}"
+
+
+# ---------------------------------------------------------------- TomTom
+def http_fetch(url: str, body: dict | None = None) -> dict:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": "drive-mode-build/2.0",
+                                                          **({"Content-Type": "application/json"} if data else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode("utf-8", "replace")[:400]
+        if e.code == 403:
+            raise SystemExit(f"TomTom refused the key (403). Over the daily limit or wrong key?\n{msg}")
+        raise RuntimeError(f"HTTP {e.code}: {msg}") from None
+
+
+def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, supporting=None, fetch=http_fetch):
+    locs = ":".join(f"{lat:.6f},{lng:.6f}" for lng, lat in points)
+    params = [("key", key), ("routeType", route_type), ("traffic", "false"), ("travelMode", "car")]
+    params += [("avoid", a) for a in avoid]
+    if instructions:
+        params += [("instructionsType", "text"), ("language", "en-US")]
+    params += [("sectionType", "tollRoad"), ("sectionType", "motorway")]
+    params += list((extra or {}).items())
+    url = API.format(locs=urllib.parse.quote(locs, safe=":,")) + "?" + urllib.parse.urlencode(params)
+    body = {"supportingPoints": [{"latitude": lat, "longitude": lng} for lng, lat in supporting]} if supporting else None
+    data = fetch(url, body)
+    if not data.get("routes"):
+        raise RuntimeError(f"No route returned: {json.dumps(data)[:300]}")
+    return data["routes"][0]
+
+
+def reverse_geocode(p, key, fetch=http_fetch):
+    url = REVGEO.format(lat=p[1], lng=p[0]) + "?" + urllib.parse.urlencode({"key": key, "radius": 5000})
+    try:
+        data = fetch(url, None)
+        return short_place(data["addresses"][0]["address"])
+    except Exception:
+        return None
+
+
+def parse_route(r):
+    """TomTom route -> (coords, instructions, lengthM, timeS, sections)."""
+    coords = []
+    for leg in r.get("legs", []):
+        pts = [[p["longitude"], p["latitude"]] for p in leg.get("points", [])]
+        if coords and pts and pts[0] == coords[-1]:
+            pts = pts[1:]
+        coords.extend(pts)
+    coords = [[round(x, 5), round(y, 5)] for x, y in coords]
+
+    instr = []
+    for ins in (r.get("guidance") or {}).get("instructions", []):
+        if ins.get("instructionType") in SKIP_TYPES or ins.get("maneuver") in SKIP_MANEUVERS:
+            continue
+        msg = ins.get("message") or ins.get("combinedMessage")
+        if not msg:
+            continue
+        item = {"d": round(ins.get("routeOffsetInMeters", 0)), "msg": msg, "maneuver": ins.get("maneuver", "")}
+        if ins.get("street"):
+            item["street"] = ins["street"]
+        if ins.get("roadNumbers"):
+            item["roads"] = ins["roadNumbers"]
+        instr.append(item)
+    s = r["summary"]
+    return coords, instr, s["lengthInMeters"], s["travelTimeInSeconds"], r.get("sections", [])
+
+
+def section_warnings(sections, coords):
+    """Km of toll road / motorway in a route (requested with sectionType)."""
+    from itertools import accumulate
+    cum = [0.0, *accumulate(haversine(a, b) for a, b in zip(coords, coords[1:]))]
+    km = {}
+    for s in sections:
+        kind = s.get("sectionType")
+        if kind in ("TOLL_ROAD", "MOTORWAY") and "startPointIndex" in s and "endPointIndex" in s:
+            i, j = s["startPointIndex"], min(s["endPointIndex"], len(cum) - 1)
+            km[kind] = km.get(kind, 0) + max(0.0, cum[j] - cum[min(i, j)]) / 1000
+    names = {"TOLL_ROAD": "toll road", "MOTORWAY": "highway"}
+    return [f"uses ~{v:.1f} km of {names[k]}" for k, v in km.items() if v >= 0.2]
+
+
+def roads_driven(instructions, limit=8):
+    seen, out = set(), []
+    for ins in instructions:
+        names = ins.get("roads") or ([ins["street"]] if ins.get("street") else [])
+        for n in names[:1]:
+            if n and n not in seen:
+                seen.add(n)
+                out.append(n)
+    return out[:limit]
+
+
+def finish_instructions(instr, is_loop):
+    if instr and instr[-1]["maneuver"].startswith("ARRIVE"):
+        instr[-1]["msg"] = "Loop complete. You're back at the start." if is_loop else "Route complete. You've arrived."
+    return instr
+
+
+# ---------------------------------------------------------------- importing
+def import_inbox(doc, key=None, fetch=http_fetch, log=print):
+    """Turn every gpx-inbox/*.gpx into a loop record. Returns the new loop ids."""
+    if not INBOX.exists():
+        return []
+    new_ids = []
+    taken = {l["id"] for l in doc["loops"]}
+    for f in sorted(INBOX.glob("*.gpx")):
+        try:
+            name, coords = parse_gpx(f.read_text(encoding="utf-8", errors="replace"))
+        except (ET.ParseError, ValueError) as e:
+            log(f"  ! skipped {f.name}: {e}")
+            continue
+        name = name or f.stem.replace("_", " ").replace("-", " ").strip().title()
+        base = "loop-" + slugify(name)
+        lid, n = base, 2
+        while lid in taken:
+            lid, n = f"{base}-{n}", n + 1
+        taken.add(lid)
+        is_loop = haversine(coords[0], coords[-1]) < 500
+        start = [round(coords[0][0], 5), round(coords[0][1], 5)]
+        start_name = (reverse_geocode(start, key, fetch) if key else None) or f"{start[1]:.4f}, {start[0]:.4f}"
+        length = line_length(coords)
+        via = [[round(x, 5), round(y, 5)] for x, y in every(coords, length / 5)][:4]  # for the town-name fallback link
+        GPX_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(f), GPX_DIR / f"{lid}.gpx")
+        doc["loops"].append({
+            "id": lid, "order": max([l.get("order", 0) for l in doc["loops"]] + [0]) + 1,
+            "name": name, "startName": start_name, "start": start, "via": via,
+            "approachMin": None, "loopMin": round(length / 1609.344 / 40 * 60), "loopMi": round(length / 1609.344),
+            "blurb": "", "routeBuilt": False, "source": "gpx", "gpx": f"data/gpx/{lid}.gpx", "isLoop": is_loop,
+        })
+        new_ids.append(lid)
+        log(f"  + imported {f.name} as {lid} ({name}, starts in {start_name}, {'loop' if is_loop else 'one way'})")
+    return new_ids
+
+
+def build_key(loop):
+    """Changes whenever a loop's definition (or its GPX file) changes, so --pending knows to rebuild."""
+    h = hashlib.sha1()
+    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx")], sort_keys=True).encode())
+    if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
+        h.update((ROOT / loop["gpx"]).read_bytes())
+    return h.hexdigest()[:12]
+
+
+# ---------------------------------------------------------------- building
+def build_waypoint_loop(loop, key, extra, fetch):
+    pts = [loop["start"], *loop["via"], loop["start"]]
+    r = route(pts, key, route_type="thrilling", avoid=["tollRoads", "motorways"], extra=extra, fetch=fetch)
+    return parse_route(r), None
+
+
+def build_gpx_loop(loop, key, fetch, log=print):
+    """Follow the GPX line: try TomTom route reconstruction, then dense via points; keep the closest match."""
+    _, gpx = parse_gpx((ROOT / loop["gpx"]).read_text(encoding="utf-8", errors="replace"))
+    gpx = thin(gpx, 15)
+    origin, dest = gpx[0], gpx[-1]
+    if haversine(origin, dest) < 30:  # closed loop: end just short of the start so the route isn't zero-length
+        dest = [p for p, d, _ in resample(gpx, 50)][-3]
+    attempts = []
+
+    try:  # 1) reconstruction from supporting points
+        support = thin(gpx, 60)
+        r = route([origin, dest], key, route_type="fast", supporting=support, fetch=fetch)
+        parsed = parse_route(r)
+        attempts.append((fidelity(gpx, parsed[0]), "reconstruction", parsed))
+    except RuntimeError as e:
+        log(f"      reconstruction not accepted ({str(e)[:80]}), using via points")
+
+    for spacing in (3000, 1000):  # 2) via points along the GPX line
+        if attempts and max(a[0] for a in attempts) >= FIDELITY_OK:
+            break
+        vias = every(gpx, spacing)[:140]
+        time.sleep(0.3)
+        r = route([origin, *vias, dest], key, route_type="fast", fetch=fetch)
+        parsed = parse_route(r)
+        attempts.append((fidelity(gpx, parsed[0]), f"via points every {spacing // 1000} km", parsed))
+
+    score, how, parsed = max(attempts, key=lambda a: a[0])
+    log(f"      follows the GPX {score:.0%} ({how})")
+    return parsed, score
+
+
+def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
+    is_gpx = bool(loop.get("gpx"))
+    if is_gpx:
+        (coords, instr, length_m, time_s, sections), score = build_gpx_loop(loop, key, fetch, log)
+    else:
+        (coords, instr, length_m, time_s, sections), score = build_waypoint_loop(loop, key, extra, fetch)
+    is_loop = loop.get("isLoop", True)
+    instr = finish_instructions(instr, is_loop)
+    spurs = find_spurs(coords, loop["via"]) if not is_gpx else []  # a GPX's own out-and-backs are intentional
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    route_doc = {"id": loop["id"], "builtAt": now, "lengthM": round(length_m), "timeS": round(time_s),
+                 "coords": coords, "instructions": instr, "spurs": spurs}
+
+    loop["loopMin"] = round(time_s / 60)
+    loop["loopMi"] = round(length_m / 1609.344)
+    loop["roads"] = roads_driven(instr)
+    loop["routeBuilt"] = True
+    loop["builtAt"] = now
+    loop["buildKey"] = build_key(loop)
+    warn = section_warnings(sections, coords)
+    if score is not None:
+        loop["gpxMatch"] = round(score, 3)
+        if score < FIDELITY_OK:
+            warn.append(f"only {score:.0%} of the route matches your GPX; check the map")
+
+    if home:
+        time.sleep(0.3)
+        a = route([home, loop["start"]], key, route_type="fast", avoid=["tollRoads"], instructions=False, fetch=fetch)
+        loop["approachMin"] = round(a["summary"]["travelTimeInSeconds"] / 60)
+    return route_doc, warn
+
+
+def limit_warnings(loop, route_doc):
+    w = []
+    if not LOOP_MIN <= loop["loopMin"] <= LOOP_MAX:
+        w.append(f"{'loop' if loop.get('isLoop', True) else 'route'} time {loop['loopMin']} min is outside {LOOP_MIN}-{LOOP_MAX} min")
+    if loop.get("approachMin") and loop["approachMin"] > APPROACH_MAX:
+        w.append(f"approach {loop['approachMin']} min is over ~3 h")
+    for s in route_doc["spurs"]:
+        where = f"via #{s['nearVia']}" if s["nearVia"] else f"near {s['tip'][1]},{s['tip'][0]}"
+        w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop")
+    return w
+
+
+def needs_build(loop):
+    return not loop.get("routeBuilt") or loop.get("buildKey") != build_key(loop) \
+        or not (ROUTES_DIR / f"{loop['id']}.json").exists()
+
+
+def main(argv=None, fetch=http_fetch):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--only", nargs="*", help="loop ids to build (default: all)")
+    ap.add_argument("--pending", action="store_true", help="only build new or edited loops")
+    ap.add_argument("--home", default=os.environ.get("DRIVE_MODE_HOME") or None,
+                    help='"lng,lat" to re-time approaches (not saved anywhere)')
+    ap.add_argument("--windingness", choices=["low", "normal", "high"])
+    ap.add_argument("--hilliness", choices=["low", "normal", "high"])
+    args = ap.parse_args(argv)
+
+    key = os.environ.get("TOMTOM_KEY")
+    if not key:
+        sys.exit("Set TOMTOM_KEY first:  export TOMTOM_KEY=your_key")
+    home = [float(x) for x in args.home.split(",")] if args.home else None
+    extra = {k: v for k, v in (("windingness", args.windingness), ("hilliness", args.hilliness)) if v}
+
+    doc = json.loads(LOOPS_FILE.read_text())
+    ROUTES_DIR.mkdir(parents=True, exist_ok=True)
+    save = lambda: LOOPS_FILE.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+
+    new_ids = import_inbox(doc, key, fetch)
+    if new_ids:
+        save()
+
+    loops = doc["loops"]
+    if args.only:
+        unknown = set(args.only) - {l["id"] for l in loops}
+        if unknown:
+            sys.exit(f"Unknown loop id(s): {', '.join(sorted(unknown))}")
+        todo = [l for l in loops if l["id"] in args.only or l["id"] in new_ids]
+    elif args.pending:
+        todo = [l for l in loops if needs_build(l)]
+    else:
+        todo = list(loops)
+    if not todo:
+        print("Nothing to build.")
+        return 0
+
+    problems = 0
+    for i, loop in enumerate(todo, 1):
+        print(f"[{i}/{len(todo)}] {loop['id']}")
+        try:
+            rd, warn = build_one(loop, key, home, extra, fetch)
+        except RuntimeError as e:
+            print(f"      FAILED: {e}")
+            problems += 1
+            continue
+        (ROUTES_DIR / f"{loop['id']}.json").write_text(json.dumps(rd, separators=(",", ":")))
+        warn += limit_warnings(loop, rd)
+        loop["warnings"] = warn
+        print(f"      {loop['loopMin']} min, {loop['loopMi']} mi, {len(rd['instructions'])} turns")
+        for w in warn:
+            print(f"      ! {w}")
+            problems += 1
+        save()
+        time.sleep(0.3)  # free tier allows ~5 requests/second
+
+    print(f"\nDone. {problems} warning(s). Commit data/ and push to update the site.")
+    return 0
+
+
+if __name__ == "__main__":
+    main()
