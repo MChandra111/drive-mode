@@ -14,14 +14,14 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 - `sw.js`: service worker. App files network-first (3 s, then saved copy), `data/` network-first, tiles cache-first.
 - `scripts/build_loops.py`: route builder, Python 3.12 **standard library only**. TomTom Routing + Search Along Route; OpenStreetMap Overpass for scenery.
 - `scripts/discover_roads.py`: road discovery (taste-model Phase 1), run by hand, not in the build. OSM roads for a `--bbox=w,s,e,n` → sections between junctions, scored for curves, woods (ESA WorldCover tree cover, range-read from its COGs on S3; OSM woods fallback) and hills → `discovery/` (map, GeoJSON, list; gitignored). Caches Overpass tiles, terrain and tree-cover tiles in `.cache/discover/`.
-- `scripts/ratings.py` + `data/ratings.json`: the owner's section ratings (taste-model Phase 2). Claude adds entries after a drive (`ratings.py add/list/check`); see "How to rate after a drive" in `docs/taste-model.md`.
+- `scripts/ratings.py` + `data/ratings.json`: the owner's section ratings (taste-model Phase 2). The app's Rate the roads page (`js/ratings.js`) exports a file for `ratings.py import`; Claude also adds entries from a chat (`ratings.py add/list/check`); see "How to rate after a drive" in `docs/taste-model.md`.
 - `data/loops.json`: loop and stretch definitions (start, via, end, flags). `data/routes/<id>.json` (+ `<id>-rev.json` for stretches): built routes. Don't hand-edit routes; edit `loops.json` and let the build run.
 - `.github/workflows/build-and-deploy.yml`: on every push to `main`, runs `build_loops.py --pending`, commits `data/` ("Build routes [skip ci]") and deploys GitHub Pages. Secrets: `TOMTOM_KEY`, `DRIVE_MODE_HOME`.
 - `docs/SETUP.md`: how the builder works in detail (U-turn rule, jogs, stretches, keep/cut flags). `README.md`: recruiter-facing overview; keep it in that voice.
 
 ## Commands
 - Python tests: `python -m unittest discover tests`
-- JS tests: `node --test tests/nav.test.mjs`
+- JS tests: `node --test tests/nav.test.mjs tests/ratings.test.mjs`
 - Local app: `.claude/launch.json` config `drive-mode` (python http.server on 8765). The browser caches hard: `fetch(f, {cache: 'reload'})` the changed files before reloading. The service worker only registers on https, so localhost has none.
 - Preview a drive: `#/drive/<id>[/rev]/sim` (15× speed, `SIM_X` in app.js).
 
