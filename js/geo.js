@@ -176,3 +176,21 @@ ${pts}
 </gpx>
 `;
 }
+
+// Sun altitude in degrees at a time and place (NOAA approximation, good to ~0.5°).
+export function sunAltitude(date, lng, lat) {
+  const d = date.getTime() / 86400000 - 10957.5; // days since J2000.0
+  const g = toRad((357.529 + 0.98560028 * d) % 360); // mean anomaly
+  const q = (280.459 + 0.98564736 * d) % 360; // mean longitude
+  const L = toRad(q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)); // ecliptic longitude
+  const e = toRad(23.439 - 0.00000036 * d); // obliquity
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24; // hours
+  const ha = toRad(gmst * 15 + lng) - ra; // local hour angle
+  const la = toRad(lat);
+  return toDeg(Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha)));
+}
+
+// "Dark enough for night colors": sun below ~3° (about 15 min before sunset to 15 min after sunrise).
+export const isDark = (date, lng, lat) => sunAltitude(date, lng, lat) < 3;

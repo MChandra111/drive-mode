@@ -119,3 +119,17 @@ test("turn cues: far cue once, near cue once, in order", () => {
   const said = states.map((s) => s.announce).filter(Boolean);
   assert.deepEqual(said, ["In half a mile, turn right onto FM 7", "Turn right onto FM 7"]);
 });
+
+test("isDark follows the sun in North Texas (Dallas, CST = UTC-6)", () => {
+  const dal = [-96.8, 32.8];
+  const at = (iso) => G.isDark(new Date(iso), ...dal);
+  // June: sunset ~8:38 pm CDT (01:38 UTC), sunrise ~6:16 am CDT (11:16 UTC)
+  assert.equal(at("2026-06-21T23:00:00Z"), false); // 6 pm CDT, still bright
+  assert.equal(at("2026-06-22T02:30:00Z"), true); // 9:30 pm CDT
+  assert.equal(at("2026-06-22T12:00:00Z"), false); // 7 am CDT
+  // December: sunset ~5:22 pm CST (23:22 UTC), sunrise ~7:25 am CST (13:25 UTC)
+  assert.equal(at("2026-12-05T18:00:00Z"), false); // noon CST
+  assert.equal(at("2026-12-05T23:45:00Z"), true); // 5:45 pm CST
+  assert.equal(at("2026-12-06T13:00:00Z"), true); // 7 am CST, before sunrise
+  assert.equal(at("2026-12-06T14:30:00Z"), false); // 8:30 am CST
+});
