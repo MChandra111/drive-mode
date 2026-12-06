@@ -37,6 +37,7 @@ jobs:
           python-version: "3.12"
 
       - name: Import GPX files and build loops
+        id: build
         continue-on-error: true # a TomTom hiccup shouldn't block deploying the site
         env:
           TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
@@ -44,8 +45,9 @@ jobs:
           REBUILD_ALL: ${{ inputs.rebuild_all }}
         run: |
           if [ -z "$TOMTOM_KEY" ]; then
-            echo "::warning::No TOMTOM_KEY secret set, so routes were not built. Add it under Settings -> Secrets and variables -> Actions."
-            exit 0
+            echo "::error::No TOMTOM_KEY secret found, so routes were not built. Add it as a repository secret under Settings -> Secrets and variables -> Actions -> Secrets."
+            echo "## Routes not built: no TOMTOM_KEY repository secret" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           if [ "$REBUILD_ALL" = "true" ]; then
             python3 scripts/build_loops.py
@@ -73,3 +75,9 @@ jobs:
 
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Report a failed route build
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::error::The route build failed (the site was still deployed with the previous data). See the errors above or the run summary."
+          exit 1
