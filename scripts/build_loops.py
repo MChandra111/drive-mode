@@ -71,7 +71,7 @@ LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
 # Stretches: one road worth driving end to end, either way. The bar is high on purpose.
 STRETCH_MIN = 15          # minutes one way, at least
 STRETCH_MIN_CURVES = 4    # on the 1-5 Curves scale (town streets don't count)
-STRETCH_APPROACH_MAX = 60 # minutes from home to the nearer end
+STRETCH_APPROACH_MAX = 90 # minutes from home to the nearer end
 NO_REPEAT_MAX_SLOWER = 1.25  # take the no-repeat route only if it's at most 25% slower than the plain one
 UTURN_MANEUVERS = {"MAKE_UTURN", "TRY_MAKE_UTURN", "ROUNDABOUT_BACK"}  # ROUNDABOUT_BACK: all the way round and back
 NO_UTURN_ROUNDS = 3   # reroute at most this many times to get rid of U-turns
