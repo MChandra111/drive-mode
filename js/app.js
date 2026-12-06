@@ -583,7 +583,7 @@ async function renderDrive(loop, sim) {
         <div><b id="sLeft">${(route.coords.length && G.fmtMiles(nav.total)) || "–"}</b><span>loop left</span></div>
         <div><b id="sTime">${G.fmtDuration(nav.timeS / 60)}</b><span>time left</span></div>
         <div id="speedBox"><b id="sSpeed">–</b><span>mph</span></div>
-        <div id="limitBox" class="limit hidden" aria-label="Speed limit"><span class="sign"><small>SPEED<br>LIMIT</small><b id="sLimit"></b></span></div>
+        <div id="limitBox" class="limit hidden" aria-label="Speed limit"><small>LIMIT</small><b id="sLimit"></b><span>mph</span></div>
       </div>
       <div class="controls">
         <button class="btn" id="voice">${settings.voice ? "Voice on" : "Voice off"}</button>
@@ -739,7 +739,6 @@ async function renderDrive(loop, sim) {
     else if (mph >= limit + 5) overCount++;
     const over = overCount >= 3;
     $("#speedBox").classList.toggle("over", over);
-    $("#limitBox").classList.toggle("over", over);
     $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
     if (!sim && s.locked && !s.done && Date.now() - savedAt > 5000) {
       savedAt = Date.now();

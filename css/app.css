@@ -206,12 +206,11 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .overlay p.sun { color: var(--ink); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: var(--r); padding: 8px 10px; }
 @media (orientation: landscape) and (max-height: 500px) { .gpswarn { left: calc(10px + var(--safe-left)); transform: none; } }
 
-/* ---------- speed limit sign (US style), and the over-limit nudge ---------- */
-.stats .limit { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 6px 10px; }
-.limit .sign { display: grid; justify-items: center; min-width: 52px; padding: 3px 6px 2px; background: #fff; color: #111; border: 2px solid #111; border-radius: 6px; line-height: 1; }
-.limit .sign small { font-size: .5rem; font-weight: 800; letter-spacing: .02em; text-align: center; max-width: 44px; }
-.limit .sign b { font-size: 1.35rem; font-weight: 800; margin-top: 1px; }
-:root[data-theme="night"] .limit .sign { background: #d9d3c8; border-color: #d9d3c8; box-shadow: inset 0 0 0 2px #111; }
-#speedBox.over b { color: var(--red); }
-:root[data-theme="night"] #speedBox.over b { color: #ff6b7f; }
-.limit.over .sign { box-shadow: 0 0 0 3px var(--red); }
+/* ---------- speed limit box, and the over-limit highlight ---------- */
+.stats > div { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.stats .limit small { font-size: .62rem; font-weight: 800; letter-spacing: .08em; color: var(--muted); line-height: 1; margin-bottom: 1px; }
+.stats .limit b { color: #9a6a00; }
+:root[data-theme="night"] .stats .limit b { color: var(--accent); }
+#speedBox { transition: background-color .2s, color .2s; }
+#speedBox.over { background: var(--red); }
+#speedBox.over b, #speedBox.over span { color: #fff; }
