@@ -90,6 +90,18 @@ class Splitting(unittest.TestCase):
         self.assertEqual(len(secs), 1)
         self.assertAlmostEqual(D.line_length(secs[0]["coords"]), 4000, delta=20)
 
+    def test_unnamed_roads_are_flagged(self):
+        named = way(1, [1, 2], [xy(0, 0), xy(1000, 0)], name="FM 1")
+        bare = way(2, [3, 4], [xy(0, 500), xy(1000, 500)])
+        flags = {tuple(s["ways"]): s["named"] for s in D.split_sections([named, bare])}
+        self.assertEqual(flags, {(1,): True, (2,): False})
+
+    def test_side_streets_per_mile(self):
+        nodes = list(range(1, 22))
+        sec = D.split_sections([way(1, nodes, [xy(i * 100, 0) for i in range(21)], name="Collector")])[0]
+        s = D.score_section(sec, side_nodes=set(range(2, 21, 2)))  # 10 streets in 2 km
+        self.assertAlmostEqual(s["sideStreetsPerMi"], 10 / (2000 / 1609.344), delta=0.2)
+
     def test_duplicate_ways_from_overlapping_tiles_count_once(self):
         a = way(1, [1, 2, 3], [xy(0, 0), xy(500, 0), xy(1000, 0)])
         self.assertEqual(len(D.split_sections([a, dict(a)])), 1)
@@ -153,6 +165,30 @@ class Scoring(unittest.TestCase):
         # ...but trees don't make a straight road worth driving
         straight_woods = dict(woods, degPerMi=5.0, longestRunMi=0.0)
         self.assertLess(D.rank_score(straight_woods), D.rank_score(farm))
+
+    def test_subdivision_collector_ranks_below_country_road(self):
+        base = {"miles": 2.0, "degPerMi": 150.0, "longestRunMi": 1.5, "wooded": 0.0, "hillsFtPerMi": 40.0}
+        country = dict(base, sideStreetsPerMi=1.0)
+        maze = dict(base, sideStreetsPerMi=14.0)
+        self.assertEqual(D.rank_score(country), D.rank_score(dict(base, sideStreetsPerMi=None)))
+        self.assertLess(D.rank_score(maze), D.rank_score(country) / 4)
+
+    def test_town_roads_rank_below_country_roads(self):
+        base = {"miles": 2.0, "degPerMi": 150.0, "longestRunMi": 1.5, "wooded": 0.0, "hillsFtPerMi": 40.0}
+        self.assertEqual(D.rank_score(dict(base, townJunctions=5)), D.rank_score(base))
+        self.assertAlmostEqual(D.rank_score(dict(base, townJunctions=60)), D.rank_score(base) / 4, delta=0.01)
+
+    def test_town_density_counts_junctions_nearby(self):
+        # A grid of roads every 500 m (a town) next to a lone road far away.
+        ways, k = [], 1000
+        for i in range(5):
+            ways.append(way(i + 1, [k + i * 10 + j for j in range(5)], [xy(i * 500, j * 500) for j in range(5)]))
+            ways.append(way(i + 11, [k + j * 10 + i for j in range(5)], [xy(j * 500, i * 500) for j in range(5)]))
+        lone = way(99, [1, 2], [xy(20000, 0), xy(22000, 0)])
+        secs = D.split_sections(ways + [lone])
+        grid = D.junction_grid(secs)
+        self.assertGreater(D.town_density([xy(0, 1000), xy(2000, 1000)], grid), 10)
+        self.assertLessEqual(D.town_density([xy(20000, 0), xy(22000, 0)], grid), 2)
 
     def test_hills_count_extra_for_stretches(self):
         hills = {"miles": 4.0, "degPerMi": 60.0, "longestRunMi": 1.0, "wooded": 0.0, "hillsFtPerMi": 120.0}
