@@ -160,32 +160,34 @@
      33.759
     ]
    ],
-   "approachMin": 55,
-   "loopMin": 78,
-   "loopMi": 42,
+   "approachMin": 56,
+   "loopMin": 93,
+   "loopMi": 47,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
     "W Main St",
     "TX-91",
     "FM-1310",
+    "Park Rd-20",
+    "Fossil Ridge Dr",
     "Eisenhower Rd",
     "FM-84",
-    "FM-406",
-    "TX-289",
-    "Fort Worth Dr"
+    "FM-406"
    ],
-   "builtAt": "2026-12-06T04:50:35+00:00",
-   "buildKey": "f6f2efbfbf8f",
+   "builtAt": "2026-12-06T20:13:52+00:00",
+   "buildKey": "d8f5f018f0cc",
    "warnings": [
+    "drives ~3.1 km out and back (via #1), kept: you asked to keep it",
     "drives ~7.8 km out and back (via #2), kept: curvy road"
    ],
-   "twisty": 4,
+   "twisty": 5,
    "stops": [
+    "Lover's Leaf",
     "Eisenhower State Park",
-    "Lighthouse Marina",
-    "Lake Texoma",
-    "Highport Marina"
+    "Eisenhower Yacht Club",
+    "Buttonbush Scenic Point",
+    "Lake Texoma"
    ],
    "keepOutAndBack": [
     1
@@ -326,27 +328,28 @@
      32.0571
     ]
    ],
-   "approachMin": 99,
-   "loopMin": 86,
-   "loopMi": 72,
+   "approachMin": 108,
+   "loopMin": 106,
+   "loopMi": 78,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
     "FM-51",
     "Paluxy Hwy",
     "FM-56",
+    "US-67 N",
     "FM-205",
     "TX-144",
-    "FM-203",
-    "County Road 2010",
-    "US-67 N"
+    "E Norway St",
+    "N 4th St"
    ],
-   "builtAt": "2026-12-06T04:50:48+00:00",
-   "buildKey": "3e71b26d402a",
-   "warnings": [],
+   "builtAt": "2026-12-06T20:14:57+00:00",
+   "buildKey": "fe3f6d052af4",
+   "warnings": [
+    "drives ~1.3 km out and back (near 32.08012,-97.72468), kept: curvy road"
+   ],
    "twisty": 3,
    "stops": [
-    "Dinosaur Valley State Park",
     "Comanche Creek Reservoir",
     "Lake Granbury"
    ]
@@ -473,28 +476,34 @@
      34.364
     ]
    ],
-   "approachMin": 154,
-   "loopMin": 80,
-   "loopMi": 52,
+   "approachMin": 155,
+   "loopMin": 93,
+   "loopMi": 60,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
-    "W 3rd St",
     "US-259 N",
+    "S State Highway 259A",
+    "N State Highway 259A",
     "51300",
     "310",
     "Indian Highway 144",
     "Bethel Cutoff Rd",
     "US-259 S"
    ],
-   "builtAt": "2026-12-06T04:52:12+00:00",
-   "buildKey": "e2cece2adf00",
+   "builtAt": "2026-12-06T20:17:03+00:00",
+   "buildKey": "904fae90a220",
    "warnings": [
-    "drives ~38.0 km out and back (near 34.3424,-94.81845), kept: curvy road"
+    "drives ~9.8 km out and back (via #1), kept: leads to Ouachita National Forest",
+    "drives ~24.9 km out and back (via #4), kept: curvy road"
    ],
-   "twisty": 3,
+   "twisty": 4,
    "stops": [
-    "Ouachita National Forest"
+    "Beavers Bend State Park",
+    "Ouachita National Forest",
+    "Broken Bow Lake Spillway Overlook",
+    "Hochatown State Park",
+    "Broken Bow Lake"
    ]
   },
   {
@@ -575,6 +584,30 @@
    "blurb": "Over Denison Dam, wooded Red River City Rd below it, then Boat Club Rd and curvy West Burns Run down to the lake and back. Home on US 69/75.",
    "keepOutAndBack": [
     2
+   ],
+   "twisty": 4,
+   "loopMin": 57,
+   "loopMi": 25,
+   "roads": [
+    "W Main St",
+    "TX-91",
+    "Denison Dam Rd",
+    "OK-91",
+    "E 2180 Rd",
+    "W Burns Run",
+    "D3610 Rd",
+    "Boat Club Rd"
+   ],
+   "stops": [
+    "Lake Texoma"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T20:17:47+00:00",
+   "buildKey": "1f971e3b35b1",
+   "approachMin": 56,
+   "warnings": [
+    "drives ~8.3 km out and back (near 33.81118,-96.56892); move that point onto the loop",
+    "drives ~6.5 km out and back (via #2), kept: you asked to keep it"
    ]
   },
   {
