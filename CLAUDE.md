@@ -4,6 +4,11 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 
 **Long-term project:** a curve-taste model trained on the owner's own driving ratings. Read [docs/taste-model.md](docs/taste-model.md) at the start of any session that touches route quality, Curves, discovery or ratings, and update its log before the session ends.
 
+**One session per piece of work.** Keep each session to one phase or task so context and usage stay small. When a session's work is done (its PR is open):
+1. Update "Where we are" and add a dated log entry in `docs/taste-model.md` (for taste-model work).
+2. Propose the next step as a new-session card (`start_session`, `own_initiative`, `fresh`), with a brief that names the files, what done looks like, and whether an open PR must be merged first.
+3. Don't start the next phase in the same session unless the owner asks.
+
 ## Layout
 - `index.html`, `css/app.css`, `js/app.js` (UI), `js/nav.js` (map matching, cues, off-route), `js/geo.js` (geometry, sun): static PWA, vanilla ES modules, no framework, no build step. MapLibre GL + OpenFreeMap tiles.
 - `sw.js`: service worker. App files network-first (3 s, then saved copy), `data/` network-first, tiles cache-first.
