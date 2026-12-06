@@ -1,0 +1,727 @@
+#!/usr/bin/env python3
+"""Find the best curvy road sections in an area from OpenStreetMap (Phase 1 of the curve-taste project).
+
+Not part of the automatic build: run it by hand when looking for new roads.
+
+What it does:
+  1. Pulls the road network (trunk down to unclassified) for a bounding box from Overpass, in tiles,
+     cached under .cache/discover/ so a rerun costs nothing.
+  2. Drops unpaved and private roads (residential and service streets are never fetched) and
+     splits what's left into sections between junctions.
+  3. Scores each section: sequenced bend per mile (the same measure as the 1-5 Curves rating in
+     build_loops.py), curvy miles and the longest unbroken curvy run, the share through woods
+     (OSM landuse=forest / natural=wood) and how hilly it is (climb and descent per mile from
+     free terrain tiles, AWS Terrain Tiles / SRTM).
+  4. Ranks them, favouring wooded and hilly roads at similar curviness (the owner's standing
+     preference, docs/taste-model.md), and writes a ranked list, GeoJSON and a map to view.
+
+Usage:
+  python scripts/discover_roads.py --bbox=-97.8,33.0,-96.6,33.9
+  python scripts/discover_roads.py --bbox=... --for stretches   # hills count extra
+  python scripts/discover_roads.py --bbox=... --no-terrain      # skip elevation
+
+The home location is never used: pick a generous box that covers about an hour's drive
+(roughly 1 degree each way of home in North Texas). Output goes to discovery/ (not committed).
+
+Standard library only. Locally, Python HTTPS to Overpass can fail on a certificate: it falls back
+to curl.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import json
+import math
+import re
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_loops import (OVERPASS, SEQUENCE_GAP_M, TWISTY_STEPS, bend_totals, bends,  # noqa: E402
+                         haversine, line_length, resample)
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / ".cache" / "discover"
+OUT = ROOT / "discovery"
+UA = "drive-mode-discover/1.0"
+# The mail.ru mirror answers in seconds; the main server queues; the others in build_loops are often down.
+MIRRORS = ("https://maps.mail.ru/osm/tools/overpass/api/interpreter",) + tuple(OVERPASS)
+
+TILE_DEG = 0.25           # Overpass tile size; tiles snap to this grid so caches are reused across boxes
+ROAD_CLASSES = ("trunk", "primary", "secondary", "tertiary", "unclassified")
+UNPAVED = {"unpaved", "gravel", "fine_gravel", "dirt", "earth", "ground", "grass", "sand", "mud",
+           "compacted", "pebblestone", "rock", "wood", "dirt/sand", "clay", "shells", "unhewn_cobblestone"}
+NO_ACCESS = {"private", "no", "customers", "delivery", "agricultural", "forestry", "military"}
+MIN_SECTION_MI = 0.5      # shorter sections aren't listed
+FRONTAGE = re.compile(r"\b(frontage|service road|access road|interstate)\b", re.I)  # freeway service roads
+SAMPLE_M = 50.0           # wooded / elevation samples along each section
+TERRAIN_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+TERRAIN_ZOOM = 12         # ~32 m pixels at 33 N
+CLIMB_STEP_M = 3.0        # elevation changes smaller than this are noise (hysteresis)
+CURVY_RUN_DEG_MI = 50     # a run of bends counts as curvy at this rate (4 on the Curves scale)
+
+# Ranking weights (hand-tuned starting point; Phase 3 adjusts these from ratings).
+W_TWIST, W_RUN = 0.6, 0.4          # curve part: how twisty, how long the curvy run is
+TWIST_FULL_DEG_MI = 80             # 5 on the Curves scale
+RUN_FULL_MI = 2.0                  # a 2-mile unbroken curvy run is as good as it gets
+TRUST_MI = 2.0                     # bend per mile over a shorter section is trusted only in proportion
+HILLS_FULL_FT_MI = 200             # climb + descent per mile that counts as properly hilly (flat NTX ~40)
+MAZE_FREE_PER_MI = 2.0             # side streets per mile a country road can have without penalty
+MAZE_HALF_PER_MI = 4.0             # every this many more per mile halves the score
+TOWN_CELL_DEG = 0.01               # ~1 km grid for counting road junctions nearby (a town signal)
+TOWN_FREE = 20                     # junctions in the 3x3 km around a road: country roads 0-6, Legacy Dr 30-70
+TOWN_HALF = 20                     # every this many more halves the score
+W_WOODED = 0.6                     # bonus multiplier at 100% wooded
+W_HILLS = {"loops": 0.6, "stretches": 1.2}  # hills count double for stretches (fun both ways)
+
+
+# ---------------------------------------------------------------- fetching
+def fetch_bytes(url: str, data: bytes | None = None, timeout=180) -> bytes:
+    """GET (or POST form data) with urllib; on a network/certificate error, try curl instead."""
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read()[:200]!r}") from None
+    except (urllib.error.URLError, OSError):
+        cmd = ["curl", "-sS", "-f", "--max-time", str(timeout), "-A", UA]
+        if data is not None:
+            cmd += ["--data-binary", "@-"]
+        p = subprocess.run(cmd + [url], input=data, capture_output=True)
+        if p.returncode:
+            raise RuntimeError(f"curl failed ({p.returncode}): {p.stderr.decode('utf-8', 'replace')[:200]}")
+        return p.stdout
+
+
+def overpass(query: str, log=print) -> dict:
+    """Run a query, trying each mirror (twice round) before giving up."""
+    body = urllib.parse.urlencode({"data": query}).encode()
+    err = None
+    for attempt in range(2):
+        for base in MIRRORS:
+            try:
+                data = json.loads(fetch_bytes(base, body))
+                if "elements" in data and not data.get("remark", "").lower().startswith("runtime error"):
+                    return data
+                err = data.get("remark", "no elements")
+            except (RuntimeError, ValueError) as e:
+                err = e
+            log(f"    {base.split('/')[2]}: {str(err)[:100]}")
+        time.sleep(10 * (attempt + 1))
+    raise RuntimeError(f"Overpass failed: {err}")
+
+
+def tiles(bbox, step=TILE_DEG):
+    """(w, s, e, n) tiles snapped to a `step` grid covering bbox."""
+    w, s, e, n = bbox
+    out = []
+    y = math.floor(s / step) * step
+    while y < n - 1e-9:
+        x = math.floor(w / step) * step
+        while x < e - 1e-9:
+            out.append((round(x, 6), round(y, 6), round(x + step, 6), round(y + step, 6)))
+            x += step
+        y += step
+    return out
+
+
+def roads_query(t):
+    w, s, e, n = t
+    return (f'[out:json][timeout:180];way[highway~"^({"|".join(ROAD_CLASSES)})$"]({s},{w},{n},{e});'
+            f'out body geom;')
+
+
+def side_streets_query(t):
+    """Nodes where a residential street meets one of our roads: a subdivision collector has
+    many, a country road has a few."""
+    w, s, e, n = t
+    b = f"({s},{w},{n},{e})"
+    return (f'[out:json][timeout:180];way[highway~"^({"|".join(ROAD_CLASSES)})$"]{b}->.r;'
+            f'way[highway~"^(residential|living_street)$"]{b}->.s;node(w.r)->.rn;node(w.s)->.sn;'
+            f'node.rn.sn;out ids;')
+
+
+def woods_query(t):
+    w, s, e, n = t
+    b = f"({s},{w},{n},{e})"
+    return (f'[out:json][timeout:180];(way[landuse=forest]{b};way[natural=wood]{b};'
+            f'relation[landuse=forest]{b};relation[natural=wood]{b};);out body geom;')
+
+
+def cached_tile(kind, t, query, refresh=False, log=print):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f = CACHE / f"{kind}_{t[0]}_{t[1]}_{t[2]}_{t[3]}.json"
+    if f.exists() and not refresh:
+        return json.loads(f.read_text(encoding="utf-8"))
+    log(f"  fetching {kind} {t}", flush=True)
+    data = overpass(query)
+    f.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+# ---------------------------------------------------------------- road network
+def drivable(tags: dict) -> bool:
+    """Paved, public, and a road class worth driving (residential/service are never fetched)."""
+    if tags.get("highway") not in ROAD_CLASSES:
+        return False
+    if tags.get("surface", "").lower() in UNPAVED or tags.get("tracktype", "grade1") != "grade1":
+        return False
+    for k in ("access", "motor_vehicle", "vehicle", "motorcar"):
+        if tags.get(k, "").lower() in NO_ACCESS:
+            return False
+    if tags.get("area") == "yes" or tags.get("frontage_road") == "yes" or FRONTAGE.search(tags.get("name", "")):
+        return False
+    return True
+
+
+def road_label(tags):
+    name, ref = tags.get("name", ""), tags.get("ref", "")
+    if name and ref and ref not in name:
+        return f"{name} ({ref})"
+    return name or ref or tags.get("highway", "road")
+
+
+def split_sections(ways):
+    """Ways (dicts with id, nodes, geometry, tags) -> road sections between junctions.
+
+    A junction is any node where the kept roads don't simply carry on: three or more road
+    segments meet, or a road ends. Ways that only split for a tag change (degree-2 nodes) are
+    joined back up. Each section: {"coords": [[lng, lat]...], "nodes": [...], "names": [...],
+    "classes": [...], "ways": [...]}."""
+    seen, coord, adj, edge_way = set(), {}, {}, {}
+    for w in ways:
+        if w["id"] in seen or not drivable(w.get("tags", {})):
+            continue
+        seen.add(w["id"])
+        nodes, geom = w["nodes"], w["geometry"]
+        for nid, g in zip(nodes, geom):
+            if g:
+                coord[nid] = [g["lon"], g["lat"]]
+        for a, b in zip(nodes, nodes[1:]):
+            if a == b or a not in coord or b not in coord:
+                continue
+            key = (min(a, b), max(a, b))
+            if key in edge_way:
+                continue
+            edge_way[key] = w
+            adj.setdefault(a, []).append(b)
+            adj.setdefault(b, []).append(a)
+
+    def junction(n):
+        return len(adj[n]) != 2
+
+    used, out = set(), []
+
+    def walk(start, nxt):
+        path, prev, cur = [start], start, nxt
+        used.add((min(start, nxt), max(start, nxt)))
+        while True:
+            path.append(cur)
+            if junction(cur) or cur == start:
+                break
+            a, b = adj[cur]
+            step = b if a == prev else a
+            key = (min(cur, step), max(cur, step))
+            if key in used:
+                break
+            used.add(key)
+            prev, cur = cur, step
+        ws = []
+        for a, b in zip(path, path[1:]):
+            w = edge_way[(min(a, b), max(a, b))]
+            if not ws or ws[-1] is not w:
+                ws.append(w)
+        names = []
+        for w in ws:
+            lbl = road_label(w.get("tags", {}))
+            if lbl not in names:
+                names.append(lbl)
+        named = any(w.get("tags", {}).get("name") or w.get("tags", {}).get("ref") for w in ws)
+        return {"coords": [coord[n] for n in path], "nodes": path, "names": names, "named": named,
+                "classes": sorted({w["tags"]["highway"] for w in ws}), "ways": [w["id"] for w in ws]}
+
+    for n in sorted(adj):
+        if junction(n):
+            for m in adj[n]:
+                if (min(n, m), max(n, m)) not in used:
+                    out.append(walk(n, m))
+    for n in sorted(adj):  # closed rings with no junction at all
+        for m in adj[n]:
+            if (min(n, m), max(n, m)) not in used:
+                out.append(walk(n, m))
+    return out
+
+
+def junction_grid(secs, cell=TOWN_CELL_DEG):
+    """Count section ends (road junctions) per grid cell."""
+    grid, seen = {}, set()
+    for s in secs:
+        for n, c in ((s["nodes"][0], s["coords"][0]), (s["nodes"][-1], s["coords"][-1])):
+            if n not in seen:
+                seen.add(n)
+                k = (math.floor(c[0] / cell), math.floor(c[1] / cell))
+                grid[k] = grid.get(k, 0) + 1
+    return grid
+
+
+def town_density(coords, grid, cell=TOWN_CELL_DEG, step=200.0):
+    """Average number of road junctions in the 3x3 cells around points along the road: high in
+    towns and cities (a grid of arterials), low out in the country."""
+    pts = [p for p, _, _ in resample(coords, step)]
+    tot = 0
+    for p in pts:
+        gx, gy = math.floor(p[0] / cell), math.floor(p[1] / cell)
+        tot += sum(grid.get((gx + i, gy + j), 0) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    return tot / len(pts) if pts else 0.0
+
+
+# ---------------------------------------------------------------- woods
+def _join_rings(lines):
+    """Join open member ways end to end into closed rings."""
+    rings, open_ = [], [list(l) for l in lines if len(l) >= 2]
+    while open_:
+        r = open_.pop()
+        changed = True
+        while r[0] != r[-1] and changed:
+            changed = False
+            for i, l in enumerate(open_):
+                if l[0] == r[-1]:
+                    r += l[1:]
+                elif l[-1] == r[-1]:
+                    r += l[::-1][1:]
+                elif l[-1] == r[0]:
+                    r = l + r[1:]
+                elif l[0] == r[0]:
+                    r = l[::-1] + r[1:]
+                else:
+                    continue
+                open_.pop(i)
+                changed = True
+                break
+        if len(r) >= 4:
+            rings.append(r)
+    return rings
+
+
+def woods_polygons(elements):
+    """Overpass forest/wood elements -> [(outer_rings, inner_rings, bbox)], rings as [(lng, lat)]."""
+    polys, seen = [], set()
+    for el in elements:
+        if (el["type"], el["id"]) in seen:
+            continue
+        seen.add((el["type"], el["id"]))
+        if el["type"] == "way":
+            g = [(p["lon"], p["lat"]) for p in el.get("geometry", []) if p]
+            if len(g) >= 4 and g[0] == g[-1]:
+                polys.append(([g], []))
+        elif el["type"] == "relation":
+            outer, inner = [], []
+            for m in el.get("members", []):
+                if m.get("type") != "way" or not m.get("geometry"):
+                    continue
+                g = [(p["lon"], p["lat"]) for p in m["geometry"] if p]
+                (inner if m.get("role") == "inner" else outer).append(g)
+            o = _join_rings(outer)
+            if o:
+                polys.append((o, _join_rings(inner)))
+    out = []
+    for o, i in polys:
+        xs = [p[0] for r in o for p in r]
+        ys = [p[1] for r in o for p in r]
+        out.append((o, i, (min(xs), min(ys), max(xs), max(ys))))
+    return out
+
+
+def in_ring(pt, ring):
+    x, y = pt
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+class WoodsIndex:
+    """Grid index over wood polygons for fast point-in-woods checks."""
+    CELL = 0.02
+
+    def __init__(self, polys):
+        self.polys, self.grid = polys, {}
+        for k, (_, _, (x0, y0, x1, y1)) in enumerate(polys):
+            for gx in range(int(math.floor(x0 / self.CELL)), int(math.floor(x1 / self.CELL)) + 1):
+                for gy in range(int(math.floor(y0 / self.CELL)), int(math.floor(y1 / self.CELL)) + 1):
+                    self.grid.setdefault((gx, gy), []).append(k)
+
+    def contains(self, pt):
+        for k in self.grid.get((int(math.floor(pt[0] / self.CELL)), int(math.floor(pt[1] / self.CELL))), ()):
+            outer, inner, (x0, y0, x1, y1) = self.polys[k]
+            if x0 <= pt[0] <= x1 and y0 <= pt[1] <= y1:
+                if any(in_ring(pt, r) for r in outer) and not any(in_ring(pt, r) for r in inner):
+                    return True
+        return False
+
+
+def wooded_share(coords, index, step=SAMPLE_M):
+    pts = [p for p, _, _ in resample(coords, step)]
+    return sum(index.contains(p) for p in pts) / len(pts) if pts else 0.0
+
+
+# ---------------------------------------------------------------- terrain
+def decode_png(data: bytes):
+    """8-bit RGB/RGBA PNG -> (width, height, rows of bytes, bytes per pixel). Standard library only."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos, idat, w = 8, [], None
+    while pos < len(data):
+        n, typ = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + n]
+        if typ == b"IHDR":
+            w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            if depth != 8 or ctype not in (2, 6) or interlace:
+                raise ValueError(f"unsupported PNG (depth {depth}, colour type {ctype})")
+            bpp = 3 if ctype == 2 else 4
+        elif typ == b"IDAT":
+            idat.append(chunk)
+        elif typ == b"IEND":
+            break
+        pos += 12 + n
+    raw, stride, rows, prev = zlib.decompress(b"".join(idat)), w * bpp, [], bytearray(w * bpp)
+    for r in range(h):
+        f, line = raw[r * (stride + 1)], bytearray(raw[r * (stride + 1) + 1:(r + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
+            if f == 1:
+                line[i] = (line[i] + a) & 255
+            elif f == 2:
+                line[i] = (line[i] + b) & 255
+            elif f == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(line)
+        prev = line
+    return w, h, rows, bpp
+
+
+def tile_xy(lng, lat, z):
+    """Fractional slippy-map tile coordinates."""
+    n = 2 ** z
+    x = (lng + 180) / 360 * n
+    y = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+    return x, y
+
+
+class Terrain:
+    """Elevation in metres from Terrarium-encoded tiles (cached on disk and in memory)."""
+
+    def __init__(self, zoom=TERRAIN_ZOOM, fetch=fetch_bytes, log=print, cache=CACHE):
+        self.z, self.fetch, self.log, self.cache, self.tiles = zoom, fetch, log, Path(cache), {}
+
+    def _path(self, x, y):
+        return self.cache / "terrain" / str(self.z) / f"{x}_{y}.png"
+
+    def _load(self, x, y):
+        if (x, y) not in self.tiles:
+            f = self._path(x, y)
+            if not f.exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(self.fetch(TERRAIN_URL.format(z=self.z, x=x, y=y)))
+            w, h, rows, bpp = decode_png(f.read_bytes())
+            self.tiles[(x, y)] = (w, rows, bpp)
+        return self.tiles[(x, y)]
+
+    def prefetch(self, points, workers=8):
+        need = sorted({(int(tx), int(ty)) for tx, ty in (tile_xy(p[0], p[1], self.z) for p in points)})
+        missing = [t for t in need if not self._path(*t).exists()]
+        if missing:
+            self.log(f"  fetching {len(missing)} terrain tiles")
+
+            def get(t):
+                self._path(*t).parent.mkdir(parents=True, exist_ok=True)
+                self._path(*t).write_bytes(self.fetch(TERRAIN_URL.format(z=self.z, x=t[0], y=t[1])))
+            with cf.ThreadPoolExecutor(workers) as ex:
+                list(ex.map(get, missing))
+
+    def _px(self, X, Y):
+        """Elevation at global pixel (X, Y)."""
+        x, y = X // 256, Y // 256
+        w, rows, bpp = self._load(x, y)
+        r, i = rows[Y % 256], (X % 256) * bpp
+        return r[i] * 256 + r[i + 1] + r[i + 2] / 256 - 32768
+
+    def elevation(self, lng, lat):
+        tx, ty = tile_xy(lng, lat, self.z)
+        X, Y = tx * 256 - 0.5, ty * 256 - 0.5
+        x0, y0 = int(math.floor(X)), int(math.floor(Y))
+        fx, fy = X - x0, Y - y0
+        e00, e10 = self._px(x0, y0), self._px(x0 + 1, y0)
+        e01, e11 = self._px(x0, y0 + 1), self._px(x0 + 1, y0 + 1)
+        return (e00 * (1 - fx) + e10 * fx) * (1 - fy) + (e01 * (1 - fx) + e11 * fx) * fy
+
+
+def climb(elevations, step=CLIMB_STEP_M):
+    """Total climb and descent (metres) along a profile, ignoring wiggles under `step` (hysteresis)."""
+    if not elevations:
+        return 0.0, 0.0
+    up = down = 0.0
+    ref = elevations[0]
+    for e in elevations[1:]:
+        if e - ref >= step:
+            up, ref = up + e - ref, e
+        elif ref - e >= step:
+            down, ref = down + ref - e, e
+    return up, down
+
+
+# ---------------------------------------------------------------- scoring
+def curvy_runs(coords, gap=SEQUENCE_GAP_M, min_rate=CURVY_RUN_DEG_MI):
+    """Unbroken runs of bends (each within `gap` m of the next) that turn at least `min_rate`
+    degrees per mile over their length: [(start_m, end_m, degrees)]."""
+    bs, _ = bends(coords)
+    runs, cur = [], None
+    for b in bs:
+        if cur and b[0] - cur[1] <= gap:
+            cur = [cur[0], b[1], cur[2] + b[2]]
+        else:
+            if cur:
+                runs.append(tuple(cur))
+            cur = list(b)
+    if cur:
+        runs.append(tuple(cur))
+    out = []
+    for a, z, deg in runs:
+        mi = max(z - a, gap) / 1609.344  # a single tight cluster still counts over a short distance
+        if deg / mi >= min_rate and len([b for b in bs if a <= b[0] and b[1] <= z]) >= 2:
+            out.append((a, z, deg))
+    return out
+
+
+def curves_rating(deg_per_mile):
+    return 1 + sum(deg_per_mile >= t for t in TWISTY_STEPS)
+
+
+def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None):
+    """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi, wooded (0-1),
+    hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
+    townJunctions (road junctions nearby: a town signal)."""
+    c = sec["coords"]
+    m = line_length(c)
+    deg, miles = bend_totals(c)
+    runs = curvy_runs(c)
+    sec["miles"] = round(m / 1609.344, 2)
+    sec["degPerMi"] = round(deg / miles, 1) if miles else 0.0
+    sec["curves"] = curves_rating(sec["degPerMi"])
+    sec["curvyMi"] = round(sum(z - a for a, z, _ in runs) / 1609.344, 2)
+    sec["longestRunMi"] = round(max((z - a for a, z, _ in runs), default=0) / 1609.344, 2)
+    sec["wooded"] = round(wooded_share(c, woods), 2) if woods else None
+    sec["sideStreetsPerMi"] = None
+    sec["townJunctions"] = round(town_density(c, town_grid), 1) if town_grid is not None else None
+    if side_nodes is not None and m > 0:
+        sec["sideStreetsPerMi"] = round(sum(n in side_nodes for n in sec.get("nodes", [])) / (m / 1609.344), 1)
+    sec["hillsFtPerMi"] = sec["reliefFt"] = None
+    if terrain and m > 0:
+        els = [terrain.elevation(*p) for p, _, _ in resample(c, SAMPLE_M)]
+        up, down = climb(els)
+        sec["hillsFtPerMi"] = round((up + down) * 3.28084 / (m / 1609.344), 1)
+        sec["reliefFt"] = round((max(els) - min(els)) * 3.28084)
+    return sec
+
+
+def rank_score(sec, mode="loops"):
+    """How good a section looks before any ratings: the curve part, boosted for woods and hills.
+    Multiplicative, so a straight road through trees still ranks low, but at similar curviness the
+    wooded, hilly one wins. A short section's bend per mile counts less: half a mile of bends
+    between two junctions isn't a drive. Lots of residential side streets (a subdivision collector
+    like Argyle's Copper Canyon streets) divide the score: 1x up to MAZE_FREE_PER_MI, then halved
+    for every MAZE_HALF_PER_MI more. Town roads (many junctions nearby) are divided the same way."""
+    twist = min(sec["degPerMi"] / TWIST_FULL_DEG_MI, 1.5) * min(sec["miles"] / TRUST_MI, 1.0)
+    run = min(sec["longestRunMi"] / RUN_FULL_MI, 1.0)
+    curve = W_TWIST * twist + W_RUN * run
+    wooded = sec.get("wooded") or 0.0
+    hills = min((sec.get("hillsFtPerMi") or 0.0) / HILLS_FULL_FT_MI, 1.0)
+    maze = max(0.0, (sec.get("sideStreetsPerMi") or 0.0) - MAZE_FREE_PER_MI) / MAZE_HALF_PER_MI
+    town = max(0.0, (sec.get("townJunctions") or 0.0) - TOWN_FREE) / TOWN_HALF
+    return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills) / 2 ** (maze + town), 3)
+
+
+# ---------------------------------------------------------------- output
+def to_geojson(secs):
+    feats = []
+    for i, s in enumerate(secs, 1):
+        props = {k: v for k, v in s.items() if k not in ("coords", "nodes", "ways")}
+        props["rank"] = i
+        props["name"] = " / ".join(s["names"][:3])
+        feats.append({"type": "Feature", "properties": props,
+                      "geometry": {"type": "LineString", "coordinates": [[round(x, 6), round(y, 6)] for x, y in s["coords"]]}})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def text_table(secs, n=40):
+    lines = [f"{'#':>3}  {'score':>5}  {'mi':>5}  {'deg/mi':>6}  {'curvy mi':>8}  {'run mi':>6}  "
+             f"{'wooded':>6}  {'hills ft/mi':>11}  {'side st/mi':>10}  road",
+             "-" * 112]
+    for i, s in enumerate(secs[:n], 1):
+        wd = "-" if s["wooded"] is None else f"{s['wooded'] * 100:.0f}%"
+        ss = "-" if s.get("sideStreetsPerMi") is None else f"{s['sideStreetsPerMi']:.0f}"
+        hl = "-" if s["hillsFtPerMi"] is None else f"{s['hillsFtPerMi']:.0f}"
+        lat, lng = s["coords"][len(s["coords"]) // 2][1], s["coords"][len(s["coords"]) // 2][0]
+        lines.append(f"{i:>3}  {s['score']:>5.2f}  {s['miles']:>5.1f}  {s['degPerMi']:>6.0f}  {s['curvyMi']:>8.1f}  "
+                     f"{s['longestRunMi']:>6.1f}  {wd:>6}  {hl:>11}  {ss:>10}  {' / '.join(s['names'][:2])}  "
+                     f"[{lat:.4f}, {lng:.4f}]")
+    return "\n".join(lines)
+
+
+MAP_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Road discovery: __TITLE__</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+ html,body{margin:0;height:100%;font:14px/1.35 -apple-system,system-ui,sans-serif;background:#111;color:#eee}
+ #wrap{display:flex;height:100%} #map{flex:1} #side{width:340px;overflow:auto;border-left:1px solid #333}
+ h1{font-size:15px;margin:12px} p.note{margin:0 12px 8px;color:#aaa;font-size:12px}
+ ol{margin:0;padding:0 0 20px 0;list-style:none} li{padding:8px 12px;border-top:1px solid #222;cursor:pointer}
+ li:hover,li.on{background:#1d2a3a} .n{color:#8ab4f8;font-weight:600} .m{color:#aaa;font-size:12px}
+ .chip{display:inline-block;padding:0 5px;border-radius:4px;margin-right:4px;font-size:11px;background:#333}
+ .w{background:#1f4d2b} .h{background:#4d3b1f}
+ .maplibregl-popup-content{color:#111;font-size:13px}
+ @media (max-width:700px){#wrap{flex-direction:column}#side{width:auto;height:45%}}
+</style></head><body><div id="wrap"><div id="map"></div><div id="side">
+<h1>Best road sections: __TITLE__</h1>
+<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share in OSM woods; hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision).</p>
+<ol id="list"></ol></div></div>
+<script>
+const data = __DATA__;
+const max = Math.max(...data.features.map(f => f.properties.score), 0.01);
+const map = new maplibregl.Map({container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
+  bounds: __BOUNDS__, fitBoundsOptions: {padding: 20}});
+const fmt = p => `<b>#${p.rank} ${p.name}</b><br>${p.miles} mi · ${p.degPerMi} deg/mi · Curves ${p.curves}/5<br>`
+  + `curvy ${p.curvyMi} mi, longest run ${p.longestRunMi} mi<br>`
+  + `wooded ${p.wooded == null ? '–' : Math.round(p.wooded * 100) + '%'} · hills ${p.hillsFtPerMi == null ? '–' : Math.round(p.hillsFtPerMi) + ' ft/mi'}`
+  + ` (relief ${p.reliefFt == null ? '–' : p.reliefFt + ' ft'})<br>`
+  + `side streets ${p.sideStreetsPerMi == null ? '–' : p.sideStreetsPerMi + '/mi'} · junctions nearby ${p.townJunctions ?? '–'} · score ${p.score}`;
+map.on('load', () => {
+  map.addSource('s', {type: 'geojson', data});
+  map.addLayer({id: 'casing', type: 'line', source: 's', paint: {'line-color': '#000', 'line-width': 7, 'line-opacity': 0.5}});
+  map.addLayer({id: 'roads', type: 'line', source: 's', layout: {'line-cap': 'round'}, paint: {
+    'line-width': ['interpolate', ['linear'], ['get', 'score'], 0, 2, max, 6],
+    'line-color': ['interpolate', ['linear'], ['get', 'score'], 0, '#ffe066', max * 0.5, '#ff8c1a', max, '#d0021b']}});
+  map.on('click', 'roads', e => show(e.features[0].properties, e.lngLat));
+  map.on('mouseenter', 'roads', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'roads', () => map.getCanvas().style.cursor = '');
+});
+let popup;
+function show(p, at) { popup && popup.remove(); popup = new maplibregl.Popup().setLngLat(at).setHTML(fmt(p)).addTo(map); }
+const list = document.getElementById('list');
+data.features.slice(0, 150).forEach(f => {
+  const p = f.properties, li = document.createElement('li');
+  li.innerHTML = `<span class="n">#${p.rank}</span> ${p.name}<div class="m">${p.miles} mi · ${p.degPerMi} deg/mi · run ${p.longestRunMi} mi `
+    + (p.wooded >= 0.3 ? `<span class="chip w">wooded ${Math.round(p.wooded * 100)}%</span>` : '')
+    + (p.hillsFtPerMi >= 60 ? `<span class="chip h">hills ${Math.round(p.hillsFtPerMi)}</span>` : '') + `</div>`;
+  li.onclick = () => {
+    const c = f.geometry.coordinates, b = c.reduce((b, x) => b.extend(x), new maplibregl.LngLatBounds(c[0], c[0]));
+    map.fitBounds(b, {padding: 80, maxZoom: 14}); show(p, c[Math.floor(c.length / 2)]);
+    document.querySelectorAll('li.on').forEach(x => x.classList.remove('on')); li.classList.add('on');
+  };
+  list.appendChild(li);
+});
+</script></body></html>
+"""
+
+
+def map_html(geo, bbox, title):
+    w, s, e, n = bbox
+    return (MAP_HTML.replace("__TITLE__", title).replace("__BOUNDS__", json.dumps([[w, s], [e, n]]))
+            .replace("__DATA__", json.dumps(geo, separators=(",", ":"))))
+
+
+# ---------------------------------------------------------------- main
+def parse_bbox(s):
+    w, s_, e, n = (float(v) for v in s.split(","))
+    if not (w < e and s_ < n):
+        raise argparse.ArgumentTypeError("bbox is west,south,east,north")
+    if (e - w) * (n - s_) > 16:
+        raise argparse.ArgumentTypeError("that box is too big for Overpass; keep it under ~4x4 degrees")
+    return w, s_, e, n
+
+
+def in_bbox(sec, bbox):
+    lng, lat = sec["coords"][len(sec["coords"]) // 2]
+    return bbox[0] <= lng <= bbox[2] and bbox[1] <= lat <= bbox[3]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--bbox", type=parse_bbox, required=True, help="west,south,east,north in degrees; write it as --bbox=-97.8,33.0,... (the minus sign)")
+    ap.add_argument("--for", dest="mode", choices=sorted(W_HILLS), default="loops",
+                    help="'stretches' weights hills double (a hill is fun both ways)")
+    ap.add_argument("--name", default="discovery", help="output file name (in discovery/)")
+    ap.add_argument("--top", type=int, default=40, help="how many sections to print")
+    ap.add_argument("--map-top", type=int, default=400, help="how many sections to draw on the map (the GeoJSON has all)")
+    ap.add_argument("--min-mi", type=float, default=MIN_SECTION_MI)
+    ap.add_argument("--no-terrain", action="store_true", help="skip elevation (no hills score)")
+    ap.add_argument("--no-woods", action="store_true", help="skip the woods query")
+    ap.add_argument("--refresh", action="store_true", help="ignore the Overpass cache")
+    a = ap.parse_args(argv)
+
+    ts = tiles(a.bbox)
+    print(f"{len(ts)} tiles of {TILE_DEG} deg")
+    ways, wood_els, side_nodes = {}, [], set()
+    for t in ts:
+        for el in cached_tile("roads", t, roads_query(t), a.refresh)["elements"]:
+            if el["type"] == "way":
+                ways[el["id"]] = el
+        side_nodes |= {el["id"] for el in cached_tile("sidestreets", t, side_streets_query(t), a.refresh)["elements"]}
+        if not a.no_woods:
+            wood_els += cached_tile("woods", t, woods_query(t), a.refresh)["elements"]
+    secs = split_sections(list(ways.values()))
+    town_grid = junction_grid(secs)
+    secs = [s for s in secs if in_bbox(s, a.bbox)]
+    secs = [s for s in secs if s["named"] and line_length(s["coords"]) >= a.min_mi * 1609.344]
+    print(f"{len(ways)} road ways -> {len(secs)} named sections of {a.min_mi}+ mi")
+
+    woods = WoodsIndex(woods_polygons(wood_els)) if wood_els else None
+    if woods:
+        print(f"{len(woods.polys)} wood/forest areas")
+    terrain = None
+    if not a.no_terrain:
+        terrain = Terrain()
+        try:
+            terrain.prefetch([p for s in secs for p, _, _ in resample(s["coords"], 500)] +
+                             [s["coords"][-1] for s in secs])
+        except RuntimeError as e:
+            print(f"  no terrain ({e}); ranking without hills")
+            terrain = None
+    for k, s in enumerate(secs):
+        try:
+            score_section(s, woods, terrain, side_nodes, town_grid)
+        except (RuntimeError, ValueError, OSError) as e:  # a terrain tile we couldn't get
+            print(f"  section {k}: no terrain ({e})")
+            score_section(s, woods, None, side_nodes, town_grid)
+        s["score"] = rank_score(s, a.mode)
+    secs.sort(key=lambda s: -s["score"])
+
+    OUT.mkdir(exist_ok=True)
+    geo = to_geojson(secs)
+    title = f"{a.name} ({a.mode})"
+    (OUT / f"{a.name}.geojson").write_text(json.dumps(geo), encoding="utf-8", newline="\n")
+    (OUT / f"{a.name}.html").write_text(map_html(dict(geo, features=geo["features"][:a.map_top]), a.bbox, title), encoding="utf-8", newline="\n")
+    table = text_table(secs, a.top)
+    (OUT / f"{a.name}.txt").write_text(table + "\n", encoding="utf-8", newline="\n")
+    print(table)
+    print(f"\nWrote {OUT / a.name}.html (map), .geojson and .txt")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

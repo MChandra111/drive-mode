@@ -13,6 +13,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 - `index.html`, `css/app.css`, `js/app.js` (UI), `js/nav.js` (map matching, cues, off-route), `js/geo.js` (geometry, sun): static PWA, vanilla ES modules, no framework, no build step. MapLibre GL + OpenFreeMap tiles.
 - `sw.js`: service worker. App files network-first (3 s, then saved copy), `data/` network-first, tiles cache-first.
 - `scripts/build_loops.py`: route builder, Python 3.12 **standard library only**. TomTom Routing + Search Along Route; OpenStreetMap Overpass for scenery.
+- `scripts/discover_roads.py`: road discovery (taste-model Phase 1), run by hand, not in the build. OSM roads for a `--bbox=w,s,e,n` → sections between junctions, scored for curves, woods and hills → `discovery/` (map, GeoJSON, list; gitignored). Caches Overpass tiles and terrain in `.cache/discover/`.
 - `data/loops.json`: loop and stretch definitions (start, via, end, flags). `data/routes/<id>.json` (+ `<id>-rev.json` for stretches): built routes. Don't hand-edit routes; edit `loops.json` and let the build run.
 - `.github/workflows/build-and-deploy.yml`: on every push to `main`, runs `build_loops.py --pending`, commits `data/` ("Build routes [skip ci]") and deploys GitHub Pages. Secrets: `TOMTOM_KEY`, `DRIVE_MODE_HOME`.
 - `docs/SETUP.md`: how the builder works in detail (U-turn rule, jogs, stretches, keep/cut flags). `README.md`: recruiter-facing overview; keep it in that voice.
