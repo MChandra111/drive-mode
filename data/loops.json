@@ -110,23 +110,23 @@
      33.349
     ]
    ],
-   "approachMin": 21,
-   "loopMin": 70,
-   "loopMi": 37,
+   "approachMin": 22,
+   "loopMin": 67,
+   "loopMi": 36,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
     "FM-455",
-    "FM-543",
-    "Short St",
-    "Chicken St",
     "FM-2862",
     "W 4th St",
     "TX-5",
-    "Outer Loop Rd"
+    "Outer Loop Rd",
+    "E Cottage Hill Pkwy",
+    "FM-543",
+    "W Cottage Hill Pkwy"
    ],
-   "builtAt": "2026-12-06T04:49:40+00:00",
-   "buildKey": "bed43da7ac41",
+   "builtAt": "2026-12-06T18:26:43+00:00",
+   "buildKey": "605cc1994c50",
    "warnings": [],
    "twisty": 4,
    "stops": []
@@ -555,23 +555,23 @@
      33.3043
     ]
    ],
-   "approachMin": 21,
-   "loopMin": 117,
+   "approachMin": 22,
+   "loopMin": 112,
    "loopMi": 75,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
     "FM-455",
-    "FM-543",
-    "Short St",
-    "Chicken St",
     "County Road 175",
     "Four Winds Dr",
     "County Road 103",
-    "County Road 105"
+    "County Road 105",
+    "N Preston Rd",
+    "TX-289C",
+    "County Road 58"
    ],
-   "builtAt": "2026-12-06T04:50:50+00:00",
-   "buildKey": "eca6a0152c2e",
+   "builtAt": "2026-12-06T18:27:49+00:00",
+   "buildKey": "b9f6725f6128",
    "warnings": [],
    "twisty": 2,
    "stops": [
