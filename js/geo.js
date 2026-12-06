@@ -194,3 +194,46 @@ export function sunAltitude(date, lng, lat) {
 
 // "Dark enough for night colors": sun below ~3° (about 15 min before sunset to 15 min after sunrise).
 export const isDark = (date, lng, lat) => sunAltitude(date, lng, lat) < 3;
+
+// Metres of road a route drives out and then back, from the build's spur list.
+// Spurs can overlap (a long out-and-back with smaller ones inside it), so merge them first.
+export function repeatedMeters(spurs = []) {
+  const runs = spurs.map((s) => [s.atM ?? 0, (s.atM ?? 0) + s.lengthM]).sort((a, b) => a[0] - b[0]);
+  let total = 0, end = -Infinity;
+  for (const [a, b] of runs) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+}
+
+// Today's sunrise and sunset (as Dates) at a place, for the device's local calendar day of `date`.
+// Either can be null in polar summer/winter. Accurate to about a minute.
+export function sunTimes(date, lng, lat) {
+  const h0 = -0.833; // sun's upper edge on the horizon, with refraction
+  const day = new Date(date); day.setHours(0, 0, 0, 0);
+  const alt = (t) => sunAltitude(new Date(t), lng, lat) - h0;
+  const refine = (a, b) => { for (let k = 0; k < 20; k++) { const m = (a + b) / 2; if ((alt(a) < 0) === (alt(m) < 0)) a = m; else b = m; } return new Date(Math.round((a + b) / 2)); };
+  let rise = null, set = null;
+  const step = 10 * 60000, end = day.getTime() + 24 * 3600000;
+  for (let t = day.getTime(); t < end; t += step) {
+    const a = alt(t), b = alt(t + step);
+    if (a < 0 && b >= 0 && !rise) rise = refine(t, t + step);
+    if (a >= 0 && b < 0 && !set) set = refine(t, t + step);
+  }
+  return { rise, set };
+}
+
+// Posted speed limit (mph) at `along` metres, from the build's [[startM, endM, mph], ...] list; null if unknown.
+export function limitAt(limits, along) {
+  if (!limits?.length || along == null) return null;
+  let lo = 0, hi = limits.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, [a, b, mph] = limits[mid];
+    if (along < a) hi = mid - 1;
+    else if (along > b) lo = mid + 1;
+    else return mph;
+  }
+  return null;
+}

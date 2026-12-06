@@ -133,3 +133,46 @@ test("isDark follows the sun in North Texas (Dallas, CST = UTC-6)", () => {
   assert.equal(at("2026-12-06T13:00:00Z"), true); // 7 am CST, before sunrise
   assert.equal(at("2026-12-06T14:30:00Z"), false); // 8:30 am CST
 });
+
+test("repeatedMeters merges overlapping out-and-back stretches", () => {
+  assert.equal(G.repeatedMeters([]), 0);
+  assert.equal(G.repeatedMeters([{ atM: 100, lengthM: 500 }]), 500);
+  assert.equal(G.repeatedMeters([{ atM: 0, lengthM: 1000 }, { atM: 400, lengthM: 200 }]), 1000); // inside
+  assert.equal(G.repeatedMeters([{ atM: 0, lengthM: 1000 }, { atM: 800, lengthM: 500 }]), 1300); // overlapping
+  assert.equal(G.repeatedMeters([{ atM: 5000, lengthM: 300 }, { atM: 0, lengthM: 200 }]), 500); // unordered
+});
+
+test("sunTimes: Dallas sunrise/sunset within a few minutes of published times", () => {
+  // Dallas, 2026-12-05: sunrise ~7:14 am CST (13:14Z), sunset ~5:21 pm CST (23:21Z).
+  // Both fall in the same local calendar day for any timezone from UTC-10 to UTC+0.
+  const near = (d, iso, min = 5) => assert.ok(d && Math.abs(d - new Date(iso)) < min * 60000, `${d?.toISOString()} vs ${iso}`);
+  const { rise, set } = G.sunTimes(new Date("2026-12-05T18:00:00Z"), -96.8, 32.78);
+  near(rise, "2026-12-05T13:14:00Z");
+  near(set, "2026-12-05T23:21:00Z");
+});
+
+test("restore picks a drive back up where it left off", () => {
+  const nav = new LoopNavigator({ coords: makeLoop(), instructions: [] });
+  nav.restore({ along: 5500, maxAlong: 5600 });
+  const s0 = G.cumulative(nav.coords);
+  // A fix right on the route ~5.7 km in should match near there, not at the start of the loop.
+  const p = G.pointAt(nav.coords, s0, 5700);
+  const st = nav.update({ lng: p[0], lat: p[1], accuracy: 5, speed: 20, heading: null });
+  assert.ok(st.locked && st.onLine);
+  assert.ok(Math.abs(st.along - 5700) < 50, `along ${st.along}`);
+  assert.equal(st.done, false);
+  nav.restore({}); // nothing saved -> fresh start
+  assert.equal(nav.along, null);
+});
+
+test("limitAt finds the posted limit for a spot on the route", () => {
+  const L = [[0, 1000, 35], [1000, 5000, 65], [5200, 6000, 45]];
+  assert.equal(G.limitAt(L, 0), 35);
+  assert.equal(G.limitAt(L, 999), 35);
+  assert.equal(G.limitAt(L, 3000), 65);
+  assert.equal(G.limitAt(L, 5100), null); // gap: unknown
+  assert.equal(G.limitAt(L, 5999), 45);
+  assert.equal(G.limitAt(L, 7000), null);
+  assert.equal(G.limitAt(undefined, 10), null);
+  assert.equal(G.limitAt(L, null), null);
+});
