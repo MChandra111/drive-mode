@@ -140,6 +140,8 @@ function chipsHtml(l, extra = "") {
       ${l.source === "gpx" ? `<span class="chip">From GPX</span>` : ""}${extra}`;
 }
 const roadsLine = (l) => l.blurb || (l.roads && l.roads.length ? `Roads: ${l.roads.join(", ")}.` : "");
+// Parks, lakes and viewpoints the route passes (from the build), in the order you reach them.
+const stopsLine = (l) => (l.stops?.length ? `Along the way: ${(l.rev ? [...l.stops].reverse() : l.stops).join(", ")}` : "");
 
 // ---------------------------------------------------------------- router
 let cleanup = [];
@@ -311,6 +313,7 @@ function card(l, extra = "") {
       ${chipsHtml(l, extra + (l.routeBuilt ? "" : `<span class="chip warn">No turn cues yet</span>`))}
     </div>
     ${text ? `<p class="blurb">${esc(text)}</p>` : ""}
+    ${stopsLine(l) ? `<p class="stops">${esc(stopsLine(l))}</p>` : ""}
     <p class="starts">${isStretch(l) ? `${esc(l.startName)} ↔ ${esc(l.endName)}` : `Starts in ${esc(l.startName)}`}</p>
     <div class="actions">
       <button class="btn primary" data-act="show" data-id="${l.id}">Show the ${isStretch(l) ? "stretch" : "route"}</button>
@@ -403,6 +406,7 @@ async function renderLoop(loop) {
     ${route.fallback ? `<div class="notice"><b>Directions aren't ready for this ${what(loop)} yet.</b> The dashed line shows its rough shape, and there are no spoken turns.</div>` : ""}
     ${notes.length ? `<ul class="tips">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
     ${roadsLine(loop) ? `<p class="blurb" style="margin-top:12px">${esc(roadsLine(loop))}</p>` : ""}
+    ${stopsLine(loop) ? `<p class="stops" style="margin-top:6px">${esc(stopsLine(loop))}</p>` : ""}
     <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}${isStretch(loop) ? `, ends in ${esc(loop.endName)}` : ""}</p>
     <div class="stack">
       <button class="btn primary big" id="start">Start driving the ${what(loop)}</button>
