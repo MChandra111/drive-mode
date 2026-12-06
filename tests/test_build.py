@@ -442,6 +442,24 @@ class JogTests(unittest.TestCase):
         found = B.uturns(coords, [{"d": 9000, "maneuver": "ROUNDABOUT_BACK", "msg": "At the roundabout go back"}])
         self.assertEqual([u["tipM"] for u in found], [9000])
 
+    def test_out_and_back_in_pieces_is_one(self):
+        # North 3 km, 1 km of it on a parallel street 60 m over, to a dead end; back south on the main road.
+        out = path([(0, 1000, 10), (60, 0, 2), (0, 1000, 10), (-60, 0, 2), (0, 1000, 10)])
+        back = path([(0, -3000, 30)], start=out[-1])[1:]
+        coords = path([(-5000, 0, 50)], start=(START[0] + 5000 * DLNG, START[1]))[:-1] + out + back + path([(5000, 0, 50)])[1:]
+        spurs = B.find_spurs(coords, (), near_m=35.0, min_gap_m=200.0, min_len_m=50.0)
+        self.assertEqual(len(spurs), 1)
+        tip = B.point_along(coords, spurs[0]["tipM"])
+        self.assertAlmostEqual((tip[1] - START[1]) / DLAT, 3000, delta=150)
+
+    def test_lollipop_tip_is_its_loop(self):
+        # Out 6 km east, round a 1 km square, back the same 6 km: the far end is the square, not mid-road.
+        coords = path([(6000, 0, 60), (500, 0, 5), (0, 500, 5), (-500, 0, 5), (0, -500, 5), (-6000, 0, 60)])
+        found = B.uturns(coords, [])
+        self.assertEqual(len(found), 1)
+        tip = B.point_along(coords, found[0]["tipM"])
+        self.assertGreater((tip[0] - START[0]) / DLNG, 5800)
+
     def test_isolated_bends_are_not_curvy(self):
         # A straight road with one 30-degree dogleg every 1.5 km: bends, but never one after another.
         moves = []
