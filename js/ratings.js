@@ -147,3 +147,43 @@ export function exportDoc(list, now = new Date()) {
 }
 
 export const exportName = (now = new Date()) => `drive-mode-ratings-${localDate(now)}.json`;
+
+// ---------------------------------------------------------------- "rate your last drive" reminders
+// A drive that ended without ratings is remembered as { id, rev, at } (newest first), so the list
+// page can ask once, gently, the next time it opens. Rating any of its roads, Not now, or a week
+// going by clears it.
+export const REMIND_MAX_MS = 7 * 24 * 3600 * 1000;
+const sameDrive = (a, b) => a.id === b.id && !!a.rev === !!b.rev;
+const direction = (d, stretch) => (stretch ? (d.rev ? "rev" : "fwd") : null);
+
+// Any rating of this drive's roads made the day of the drive or later.
+export function ratedSince(ratings, d, stretch = false) {
+  const day = localDate(new Date(d.at));
+  return ratings.some((r) => r.route === d.id && (r.direction || null) === direction(d, stretch) && r.date >= day);
+}
+
+// Remember a drive that just ended. Replaces an older reminder for the same drive; keeps 5.
+export function addReminder(list, d, now = Date.now()) {
+  return [{ id: d.id, rev: !!d.rev, at: d.at ?? now }, ...list.filter((x) => !sameDrive(x, d) && now - x.at < REMIND_MAX_MS)].slice(0, 5);
+}
+
+// Drop the reminder for this drive (it was rated).
+export const clearReminder = (list, d) => list.filter((x) => !sameDrive(x, d));
+
+// Not now: drop this one and anything older, so the next list page doesn't bring up an older drive.
+export const dismissReminder = (list, d) => {
+  const i = list.findIndex((x) => sameDrive(x, d));
+  return i < 0 ? list : list.slice(0, i);
+};
+
+// The one reminder to show: the newest that's under a week old, still a known drive and not rated yet.
+// isStretch(id) -> true/false, or null when the drive no longer exists.
+export function pickReminder(list, ratings, isStretch, now = Date.now()) {
+  for (const d of list) {
+    if (now - d.at >= REMIND_MAX_MS) continue;
+    const stretch = isStretch(d.id);
+    if (stretch == null || ratedSince(ratings, d, stretch)) continue;
+    return d;
+  }
+  return null;
+}
