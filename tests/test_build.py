@@ -435,6 +435,13 @@ class JogTests(unittest.TestCase):
         self.assertAlmostEqual(z, 15700, delta=200)
         self.assertEqual(B.jogs(path([(30000, 0, 300)])), [])
 
+    def test_loop_round_a_private_drive_is_a_jog(self):
+        # North 15 km, a 90 m loop round a drive off the road back to the same spot, then on north (Weston, Chicken St).
+        coords = path([(0, 15000, 150), (25, 0, 1), (0, 20, 1), (-25, 0, 1), (0, -20, 1), (0, 15000, 150)])
+        js = B.jogs(coords)
+        self.assertEqual(len(js), 1)
+        self.assertAlmostEqual(js[0][0], 15000, delta=100)
+
     def test_out_and_back_is_not_also_a_jog(self):
         found = B.uturns(synthetic_points(), [])
         self.assertEqual(len(found), 1)
