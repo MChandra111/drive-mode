@@ -1030,6 +1030,48 @@
    "warnings": [],
    "buildKey": "0aaf1e55b151",
    "stops": []
+  },
+  {
+   "id": "loop-fm697",
+   "order": 104,
+   "name": "FM 697 & the Denison Back Roads",
+   "startName": "Denison",
+   "start": [
+    -96.5367,
+    33.7557
+   ],
+   "via": [
+    [
+     -96.6188,
+     33.7259
+    ],
+    [
+     -96.5349,
+     33.6125
+    ],
+    [
+     -96.5005,
+     33.5815
+    ],
+    [
+     -96.502,
+     33.639
+    ],
+    [
+     -96.5225,
+     33.6473
+    ],
+    [
+     -96.5428,
+     33.677
+    ],
+    [
+     -96.5268,
+     33.702
+    ]
+   ],
+   "blurb": "FM 697 east of Sherman, a motorcycle-forum favourite and discovery's #15 road, then wooded Smith Oak, Bethany, Mayes and Dripping Springs roads back to Denison.",
+   "routeBuilt": false
   }
  ]
 }
