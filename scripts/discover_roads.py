@@ -10,7 +10,8 @@ What it does:
      splits what's left into sections between junctions.
   3. Scores each section: sequenced bend per mile (the same measure as the 1-5 Curves rating in
      build_loops.py), curvy miles and the longest unbroken curvy run, the share through woods
-     (OSM landuse=forest / natural=wood) and how hilly it is (climb and descent per mile from
+     (trees alongside, from ESA WorldCover 10 m land cover; OSM landuse=forest / natural=wood if
+     that can't be reached) and how hilly it is (climb and descent per mile from
      free terrain tiles, AWS Terrain Tiles / SRTM).
   4. Ranks them, favouring wooded and hilly roads at similar curviness (the owner's standing
      preference, docs/taste-model.md), and writes a ranked list, GeoJSON and a map to view.
@@ -19,6 +20,7 @@ Usage:
   python scripts/discover_roads.py --bbox=-97.8,33.0,-96.6,33.9
   python scripts/discover_roads.py --bbox=... --for stretches   # hills count extra
   python scripts/discover_roads.py --bbox=... --no-terrain      # skip elevation
+  python scripts/discover_roads.py --bbox=... --no-trees        # wooded from OSM woods only
 
 The home location is never used: pick a generous box that covers about an hour's drive
 (roughly 1 degree each way of home in North Texas). Output goes to discovery/ (not committed).
@@ -41,6 +43,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -66,6 +69,11 @@ TERRAIN_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{
 TERRAIN_ZOOM = 12         # ~32 m pixels at 33 N
 CLIMB_STEP_M = 3.0        # elevation changes smaller than this are noise (hysteresis)
 CURVY_RUN_DEG_MI = 50     # a run of bends counts as curvy at this rate (4 on the Curves scale)
+WORLDCOVER_URL = ("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
+                  "ESA_WorldCover_10m_2021_v200_{name}_Map.tif")
+WORLDCOVER_TREES = 10     # WorldCover class "tree cover"
+TREE_RADIUS_M = 30        # look this far around each sample (the road itself is ~1 pixel)
+TREE_SIDE_SHARE = 0.3     # a sample is wooded when this much of the land around it is trees
 
 # Ranking weights (hand-tuned starting point; Phase 3 adjusts these from ratings).
 W_TWIST, W_RUN = 0.6, 0.4          # curve part: how twisty, how long the curvy run is
@@ -83,16 +91,25 @@ W_HILLS = {"loops": 0.6, "stretches": 1.2}  # hills count double for stretches (
 
 
 # ---------------------------------------------------------------- fetching
-def fetch_bytes(url: str, data: bytes | None = None, timeout=180) -> bytes:
-    """GET (or POST form data) with urllib; on a network/certificate error, try curl instead."""
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
+def fetch_bytes(url: str, data: bytes | None = None, timeout=180, byte_range=None) -> bytes:
+    """GET (or POST form data) with urllib; on a network/certificate error, try curl instead.
+    `byte_range` (start, end), inclusive, reads just that part of the file (HTTP Range)."""
+    headers = {"User-Agent": UA}
+    if byte_range:
+        headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
+    req = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
+            body = r.read()
+            if byte_range and r.status != 206:  # server ignored the range: cut it ourselves
+                body = body[byte_range[0]:byte_range[1] + 1]
+            return body
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code}: {e.read()[:200]!r}") from None
     except (urllib.error.URLError, OSError):
         cmd = ["curl", "-sS", "-f", "--max-time", str(timeout), "-A", UA]
+        if byte_range:
+            cmd += ["-r", f"{byte_range[0]}-{byte_range[1]}"]
         if data is not None:
             cmd += ["--data-binary", "@-"]
         p = subprocess.run(cmd + [url], input=data, capture_output=True)
@@ -374,6 +391,179 @@ def wooded_share(coords, index, step=SAMPLE_M):
     return sum(index.contains(p) for p in pts) / len(pts) if pts else 0.0
 
 
+# ---------------------------------------------------------------- tree cover (ESA WorldCover)
+def worldcover_name(lng, lat):
+    """WorldCover's 3x3 degree file that holds a point, named by its south-west corner: N33W099."""
+    la, lo = math.floor(lat / 3) * 3, math.floor(lng / 3) * 3
+    return f"{'N' if la >= 0 else 'S'}{abs(la):02d}{'E' if lo >= 0 else 'W'}{abs(lo):03d}"
+
+
+_TIFF_TYPES = {1: "B", 2: "B", 3: "H", 4: "I", 7: "B", 12: "d", 16: "Q"}
+
+
+def tiff_index(head: bytes, read=None):
+    """The first image of a tiled, single-band 8-bit GeoTIFF (a COG's full-resolution layer):
+    {"w", "h", "tw", "th", "compression", "predictor", "offsets", "counts", "x0", "y0", "dx", "dy"}.
+    `head` is the start of the file; `read(offset, length)` fetches anything the tag arrays need
+    beyond it. Classic TIFF only (not BigTIFF), which is what WorldCover uses."""
+    bo = {b"II": "<", b"MM": ">"}.get(head[:2])
+    if not bo or struct.unpack(bo + "H", head[2:4])[0] != 42:
+        raise ValueError("not a classic TIFF")
+
+    def get(off, n):
+        if off + n <= len(head):
+            return head[off:off + n]
+        if read is None:
+            raise ValueError("TIFF header runs past the bytes given")
+        return read(off, n)
+
+    ifd = struct.unpack(bo + "I", head[4:8])[0]
+    n = struct.unpack(bo + "H", get(ifd, 2))[0]
+    tags = {}
+    for k in range(n):
+        tag, typ, cnt = struct.unpack(bo + "HHI", get(ifd + 2 + 12 * k, 8))
+        fmt = _TIFF_TYPES.get(typ)
+        if fmt is None:
+            continue
+        size = struct.calcsize(fmt) * cnt
+        raw = get(ifd + 10 + 12 * k, 4)
+        data = raw[:size] if size <= 4 else get(struct.unpack(bo + "I", raw)[0], size)
+        tags[tag] = struct.unpack(f"{bo}{cnt}{fmt}", data) if typ != 2 else data
+    need = (256, 257, 322, 323, 324, 325, 33550, 33922)
+    if any(t not in tags for t in need):
+        raise ValueError("not a tiled GeoTIFF")
+    if tags.get(258, (8,))[0] != 8 or tags.get(277, (1,))[0] != 1:
+        raise ValueError("expected one 8-bit band")
+    sx, sy, _ = tags[33550]
+    _, _, _, x0, y0, _ = tags[33922][:6]
+    return {"w": tags[256][0], "h": tags[257][0], "tw": tags[322][0], "th": tags[323][0],
+            "compression": tags.get(259, (1,))[0], "predictor": tags.get(317, (1,))[0],
+            "offsets": list(tags[324]), "counts": list(tags[325]), "x0": x0, "y0": y0, "dx": sx, "dy": sy}
+
+
+def decode_tiff_tile(data: bytes, info) -> bytes:
+    """One compressed tile -> tw*th bytes of class values (0 where the file has no tile)."""
+    size = info["tw"] * info["th"]
+    if not data:
+        return bytes(size)
+    if info["compression"] in (8, 32946):     # Deflate
+        out = zlib.decompress(data)
+    elif info["compression"] == 1:
+        out = data
+    else:
+        raise ValueError(f"unsupported TIFF compression {info['compression']}")
+    if info["predictor"] == 2:                # horizontal differencing
+        b, tw = bytearray(out), info["tw"]
+        for r in range(0, len(b), tw):
+            for i in range(r + 1, r + tw):
+                b[i] = (b[i] + b[i - 1]) & 255
+        out = bytes(b)
+    return out[:size].ljust(size, b"\0")
+
+
+class TreeCover:
+    """Tree cover along roads from ESA WorldCover 2021 (10 m land cover, free, on AWS S3 as
+    Cloud-Optimised GeoTIFFs). Only the 1024x1024 pixel tiles the roads pass through are read
+    (HTTP range requests, ~70 kB each), and they're cached under .cache/discover/worldcover/."""
+    MEM_TILES = 96            # decoded tiles kept in memory (1 MB each)
+
+    def __init__(self, fetch=fetch_bytes, log=print, cache=CACHE, url=WORLDCOVER_URL):
+        self.fetch, self.log, self.url = fetch, log, url
+        self.dir, self.files, self.tiles = Path(cache) / "worldcover", {}, OrderedDict()
+
+    def _read(self, name, off, length):
+        return self.fetch(self.url.format(name=name), byte_range=(off, off + length - 1))
+
+    def _info(self, name):
+        if name not in self.files:
+            f = self.dir / name / "index.json"
+            if f.exists():
+                info = json.loads(f.read_text(encoding="utf-8"))
+            else:
+                head = self._read(name, 0, 65536)
+                info = tiff_index(head, lambda off, n: self._read(name, off, n))
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(info), encoding="utf-8")
+            self.files[name] = info
+        return self.files[name]
+
+    def _raw_path(self, name, k):
+        return self.dir / name / f"{k}.deflate"
+
+    def _get_raw(self, name, k):
+        f = self._raw_path(name, k)
+        if not f.exists():
+            info = self._info(name)
+            off, n = info["offsets"][k], info["counts"][k]
+            data = self._read(name, off, n) if n else b""
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+        return f.read_bytes()
+
+    def _tile(self, name, k):
+        key = (name, k)
+        if key in self.tiles:
+            self.tiles.move_to_end(key)
+        else:
+            self.tiles[key] = decode_tiff_tile(self._get_raw(name, k), self._info(name))
+            if len(self.tiles) > self.MEM_TILES:
+                self.tiles.popitem(last=False)
+        return self.tiles[key]
+
+    def _locate(self, lng, lat):
+        """(file name, info, column, row) of the pixel under a point."""
+        name = worldcover_name(lng, lat)
+        info = self._info(name)
+        return name, info, int((lng - info["x0"]) / info["dx"]), int((info["y0"] - lat) / info["dy"])
+
+    def tiles_for(self, points):
+        """{(file, tile index)} the points' pixels fall in."""
+        out = set()
+        for lng, lat in points:
+            name, info, c, r = self._locate(lng, lat)
+            if 0 <= c < info["w"] and 0 <= r < info["h"]:
+                out.add((name, (r // info["th"]) * math.ceil(info["w"] / info["tw"]) + c // info["tw"]))
+        return out
+
+    def prefetch(self, points, workers=8):
+        need = sorted(self.tiles_for(points))
+        missing = [t for t in need if not self._raw_path(*t).exists()]
+        if missing:
+            self.log(f"  fetching {len(missing)} tree-cover tiles (of {len(need)})")
+            with cf.ThreadPoolExecutor(workers) as ex:
+                list(ex.map(lambda t: self._get_raw(*t), missing))
+
+    def pixel(self, name, info, c, r):
+        if not (0 <= c < info["w"] and 0 <= r < info["h"]):
+            return 0
+        across = math.ceil(info["w"] / info["tw"])
+        t = self._tile(name, (r // info["th"]) * across + c // info["tw"])
+        return t[(r % info["th"]) * info["tw"] + c % info["tw"]]
+
+    def share(self, lng, lat, radius_m=TREE_RADIUS_M):
+        """Share of the land within `radius_m` of a point (a square) that is tree cover, or None
+        where the map has no data."""
+        name, info, c, r = self._locate(lng, lat)
+        ry = max(1, round(radius_m / (info["dy"] * 110574)))
+        rx = max(1, round(radius_m / (info["dx"] * 111320 * math.cos(math.radians(lat)))))
+        trees = land = 0
+        for j in range(r - ry, r + ry + 1):
+            for i in range(c - rx, c + rx + 1):
+                v = self.pixel(name, info, i, j)
+                if v:
+                    land += 1
+                    trees += v == WORLDCOVER_TREES
+        return trees / land if land else None
+
+
+def tree_cover_share(coords, cover, step=SAMPLE_M, min_share=TREE_SIDE_SHARE):
+    """Share of the road with trees alongside: 50 m samples where at least `min_share` of the
+    land within TREE_RADIUS_M is tree cover (a belt of trees on one side is enough)."""
+    vals = [cover.share(*p) for p, _, _ in resample(coords, step)]
+    vals = [v for v in vals if v is not None]
+    return sum(v >= min_share for v in vals) / len(vals) if vals else 0.0
+
+
 # ---------------------------------------------------------------- terrain
 def decode_png(data: bytes):
     """8-bit RGB/RGBA PNG -> (width, height, rows of bytes, bytes per pixel). Standard library only."""
@@ -510,8 +700,9 @@ def curves_rating(deg_per_mile):
     return 1 + sum(deg_per_mile >= t for t in TWISTY_STEPS)
 
 
-def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None):
-    """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi, wooded (0-1),
+def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None, trees=None):
+    """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi,
+    wooded (0-1: share with trees alongside from `trees`, a TreeCover, else share in OSM `woods`),
     hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
     townJunctions (road junctions nearby: a town signal)."""
     c = sec["coords"]
@@ -523,7 +714,10 @@ def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None
     sec["curves"] = curves_rating(sec["degPerMi"])
     sec["curvyMi"] = round(sum(z - a for a, z, _ in runs) / 1609.344, 2)
     sec["longestRunMi"] = round(max((z - a for a, z, _ in runs), default=0) / 1609.344, 2)
-    sec["wooded"] = round(wooded_share(c, woods), 2) if woods else None
+    if trees:
+        sec["wooded"] = round(tree_cover_share(c, trees), 2)
+    else:
+        sec["wooded"] = round(wooded_share(c, woods), 2) if woods else None
     sec["sideStreetsPerMi"] = None
     sec["townJunctions"] = round(town_density(c, town_grid), 1) if town_grid is not None else None
     if side_nodes is not None and m > 0:
@@ -598,7 +792,7 @@ MAP_HTML = """<!doctype html>
  @media (max-width:700px){#wrap{flex-direction:column}#side{width:auto;height:45%}}
 </style></head><body><div id="wrap"><div id="map"></div><div id="side">
 <h1>Best road sections: __TITLE__</h1>
-<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share in OSM woods; hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision).</p>
+<p class="note">Colour: score (yellow → red is better). Tap a road or a row for details. Wooded = share of the road with trees alongside (ESA WorldCover 10 m); hills = climb + descent per mile; side streets = residential streets joining per mile (high = subdivision).</p>
 <ol id="list"></ol></div></div>
 <script>
 const data = __DATA__;
@@ -670,29 +864,38 @@ def main(argv=None):
     ap.add_argument("--map-top", type=int, default=400, help="how many sections to draw on the map (the GeoJSON has all)")
     ap.add_argument("--min-mi", type=float, default=MIN_SECTION_MI)
     ap.add_argument("--no-terrain", action="store_true", help="skip elevation (no hills score)")
-    ap.add_argument("--no-woods", action="store_true", help="skip the woods query")
+    ap.add_argument("--no-trees", action="store_true", help="skip WorldCover tree cover (wooded from OSM woods)")
+    ap.add_argument("--no-woods", action="store_true", help="skip the OSM woods query (the fallback)")
     ap.add_argument("--refresh", action="store_true", help="ignore the Overpass cache")
     a = ap.parse_args(argv)
 
     ts = tiles(a.bbox)
     print(f"{len(ts)} tiles of {TILE_DEG} deg")
-    ways, wood_els, side_nodes = {}, [], set()
+    ways, side_nodes = {}, set()
     for t in ts:
         for el in cached_tile("roads", t, roads_query(t), a.refresh)["elements"]:
             if el["type"] == "way":
                 ways[el["id"]] = el
         side_nodes |= {el["id"] for el in cached_tile("sidestreets", t, side_streets_query(t), a.refresh)["elements"]}
-        if not a.no_woods:
-            wood_els += cached_tile("woods", t, woods_query(t), a.refresh)["elements"]
     secs = split_sections(list(ways.values()))
     town_grid = junction_grid(secs)
     secs = [s for s in secs if in_bbox(s, a.bbox)]
     secs = [s for s in secs if s["named"] and line_length(s["coords"]) >= a.min_mi * 1609.344]
     print(f"{len(ways)} road ways -> {len(secs)} named sections of {a.min_mi}+ mi")
 
-    woods = WoodsIndex(woods_polygons(wood_els)) if wood_els else None
-    if woods:
-        print(f"{len(woods.polys)} wood/forest areas")
+    trees = woods = None
+    if not a.no_trees:
+        trees = TreeCover()
+        try:
+            trees.prefetch([p for s in secs for p, _, _ in resample(s["coords"], SAMPLE_M)])
+        except (RuntimeError, ValueError, OSError) as e:
+            print(f"  no tree cover ({e}); wooded from OSM woods instead")
+            trees = None
+    if trees is None and not a.no_woods:
+        wood_els = [el for t in ts for el in cached_tile("woods", t, woods_query(t), a.refresh)["elements"]]
+        woods = WoodsIndex(woods_polygons(wood_els)) if wood_els else None
+        if woods:
+            print(f"{len(woods.polys)} wood/forest areas")
     terrain = None
     if not a.no_terrain:
         terrain = Terrain()
@@ -704,9 +907,9 @@ def main(argv=None):
             terrain = None
     for k, s in enumerate(secs):
         try:
-            score_section(s, woods, terrain, side_nodes, town_grid)
-        except (RuntimeError, ValueError, OSError) as e:  # a terrain tile we couldn't get
-            print(f"  section {k}: no terrain ({e})")
+            score_section(s, woods, terrain, side_nodes, town_grid, trees)
+        except (RuntimeError, ValueError, OSError) as e:  # a terrain or tree-cover tile we couldn't get
+            print(f"  section {k}: no terrain/trees ({e})")
             score_section(s, woods, None, side_nodes, town_grid)
         s["score"] = rank_score(s, a.mode)
     secs.sort(key=lambda s: -s["score"])
