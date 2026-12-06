@@ -816,6 +816,7 @@ def to_geojson(secs):
         props = {k: v for k, v in s.items() if k not in ("coords", "nodes", "ways")}
         props["rank"] = i
         props["name"] = " / ".join(s["names"][:3])
+        props["osmWays"] = s.get("ways", [])  # so a rating of this section can name its OSM ways
         feats.append({"type": "Feature", "properties": props,
                       "geometry": {"type": "LineString", "coordinates": [[round(x, 6), round(y, 6)] for x, y in s["coords"]]}})
     return {"type": "FeatureCollection", "features": feats}
