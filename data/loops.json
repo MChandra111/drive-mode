@@ -21,8 +21,8 @@
      33.3043
     ]
    ],
-   "approachMin": 36,
-   "loopMin": 55,
+   "approachMin": 37,
+   "loopMin": 56,
    "loopMi": 38,
    "blurb": "",
    "routeBuilt": true,
@@ -36,10 +36,10 @@
     "FM-2164",
     "Gribble Springs Rd"
    ],
-   "builtAt": "2026-12-06T02:47:30+00:00",
-   "buildKey": "4ea9b1374a4d",
+   "builtAt": "2026-12-06T04:11:48+00:00",
+   "buildKey": "071422c09d2e",
    "warnings": [],
-   "twisty": 2
+   "twisty": 1
   },
   {
    "id": "loop-argyle",
@@ -64,7 +64,7 @@
      33.0735
     ]
    ],
-   "approachMin": 48,
+   "approachMin": 47,
    "loopMin": 41,
    "loopMi": 20,
    "blurb": "",
@@ -79,10 +79,10 @@
     "Knollridge Dr",
     "W Woodglen Dr"
    ],
-   "builtAt": "2026-12-06T02:47:33+00:00",
-   "buildKey": "322b40635c63",
+   "builtAt": "2026-12-06T04:11:50+00:00",
+   "buildKey": "a5c0dbb9db60",
    "warnings": [],
-   "twisty": 3
+   "twisty": 4
   },
   {
    "id": "loop-celina-weston",
@@ -118,8 +118,8 @@
     "TX-5",
     "Outer Loop Rd"
    ],
-   "builtAt": "2026-12-06T02:47:35+00:00",
-   "buildKey": "2a7a1d5d3b18",
+   "builtAt": "2026-12-06T04:11:52+00:00",
+   "buildKey": "7e268e80babf",
    "warnings": [],
    "twisty": 4
   },
@@ -146,9 +146,9 @@
      33.3632
     ]
    ],
-   "approachMin": 36,
-   "loopMin": 63,
-   "loopMi": 48,
+   "approachMin": 37,
+   "loopMin": 60,
+   "loopMi": 47,
    "blurb": "",
    "routeBuilt": true,
    "roads": [
@@ -161,8 +161,8 @@
     "FM-922",
     "FM-1307"
    ],
-   "builtAt": "2026-12-06T02:47:38+00:00",
-   "buildKey": "f9d3b5e7c863",
+   "builtAt": "2026-12-06T04:11:55+00:00",
+   "buildKey": "44091f33f4cc",
    "warnings": [],
    "twisty": 1
   },
@@ -189,8 +189,8 @@
      32.149
     ]
    ],
-   "approachMin": 109,
-   "loopMin": 44,
+   "approachMin": 108,
+   "loopMin": 45,
    "loopMi": 32,
    "blurb": "",
    "routeBuilt": true,
@@ -202,10 +202,10 @@
     "FM-56",
     "TX-144"
    ],
-   "builtAt": "2026-12-06T02:47:43+00:00",
-   "buildKey": "426ec535d28d",
+   "builtAt": "2026-12-06T04:13:13+00:00",
+   "buildKey": "dedd5e14ccd6",
    "warnings": [
-    "drives ~3.0 km out and back (via #2), kept: curvy road"
+    "drives ~3.0 km out and back (via #2), kept: leads to Paluxy River"
    ],
    "twisty": 4
   },
@@ -232,7 +232,7 @@
      33.1801
     ]
    ],
-   "approachMin": 24,
+   "approachMin": 23,
    "loopMin": 63,
    "loopMi": 44,
    "blurb": "",
@@ -247,10 +247,10 @@
     "Elevon Pkwy",
     "County Road 543"
    ],
-   "builtAt": "2026-12-06T02:47:46+00:00",
-   "buildKey": "893662c265d3",
+   "builtAt": "2026-12-06T04:13:17+00:00",
+   "buildKey": "dd8302452ab8",
    "warnings": [],
-   "twisty": 2
+   "twisty": 1
   },
   {
    "id": "loop-preston",
@@ -276,7 +276,7 @@
     ]
    ],
    "approachMin": 55,
-   "loopMin": 84,
+   "loopMin": 79,
    "loopMi": 43,
    "blurb": "",
    "routeBuilt": true,
@@ -290,11 +290,11 @@
     "FM-84",
     "FM-406"
    ],
-   "builtAt": "2026-12-06T02:47:49+00:00",
-   "buildKey": "211689669624",
+   "builtAt": "2026-12-06T04:13:19+00:00",
+   "buildKey": "4d06bf53cc70",
    "warnings": [
-    "drives ~0.3 km out and back (near 33.83985,-96.67743), kept: curvy road",
-    "drives ~0.3 km out and back (near 33.84916,-96.67797); move that point onto the loop",
+    "drives ~0.3 km out and back (near 33.83985,-96.67743); move that point onto the loop",
+    "drives ~0.3 km out and back (near 33.84979,-96.67766); move that point onto the loop",
     "drives ~5.6 km out and back (via #2), kept: curvy road"
    ],
    "twisty": 4
@@ -322,8 +322,8 @@
      34.5076
     ]
    ],
-   "approachMin": 111,
-   "loopMin": 79,
+   "approachMin": 110,
+   "loopMin": 77,
    "loopMi": 41,
    "blurb": "US 77 past Turner Falls, 77D down to Dougherty, OK-7 to Sulphur, back on OK-110.",
    "routeBuilt": true,
@@ -337,8 +337,8 @@
     "S 4th Ave",
     "OK-110"
    ],
-   "builtAt": "2026-12-06T02:47:52+00:00",
-   "buildKey": "fc0eb531b760",
+   "builtAt": "2026-12-06T04:13:22+00:00",
+   "buildKey": "21da6b69113c",
    "warnings": [
     "drives ~3.5 km out and back (via #1), kept: curvy road"
    ],
@@ -367,8 +367,8 @@
      32.868
     ]
    ],
-   "approachMin": 109,
-   "loopMin": 95,
+   "approachMin": 106,
+   "loopMin": 94,
    "loopMi": 78,
    "blurb": "",
    "routeBuilt": true,
@@ -382,8 +382,8 @@
     "FM-4",
     "TX-254"
    ],
-   "builtAt": "2026-12-06T02:48:32+00:00",
-   "buildKey": "6230ab1ad7d2",
+   "builtAt": "2026-12-06T04:14:10+00:00",
+   "buildKey": "5018a09faee3",
    "warnings": [
     "drives ~2.8 km out and back (via #3), kept: curvy road"
    ],
@@ -416,8 +416,8 @@
      33.2101
     ]
    ],
-   "approachMin": 63,
-   "loopMin": 88,
+   "approachMin": 62,
+   "loopMin": 87,
    "loopMi": 63,
    "blurb": "",
    "routeBuilt": true,
@@ -431,10 +431,10 @@
     "FM-1810",
     "TX-101"
    ],
-   "builtAt": "2026-12-06T02:48:35+00:00",
-   "buildKey": "fdefaf580003",
+   "builtAt": "2026-12-06T04:14:14+00:00",
+   "buildKey": "e07fd6a27ffe",
    "warnings": [],
-   "twisty": 2
+   "twisty": 1
   },
   {
    "id": "loop-paluxy",
@@ -459,8 +459,8 @@
      32.0571
     ]
    ],
-   "approachMin": 100,
-   "loopMin": 85,
+   "approachMin": 99,
+   "loopMin": 86,
    "loopMi": 72,
    "blurb": "",
    "routeBuilt": true,
@@ -474,8 +474,8 @@
     "County Road 2010",
     "US-67 N"
    ],
-   "builtAt": "2026-12-06T02:48:38+00:00",
-   "buildKey": "26e018a10c54",
+   "builtAt": "2026-12-06T04:14:17+00:00",
+   "buildKey": "588ef0534f28",
    "warnings": [],
    "twisty": 3
   },
@@ -507,7 +507,7 @@
     ]
    ],
    "approachMin": 21,
-   "loopMin": 115,
+   "loopMin": 117,
    "loopMi": 75,
    "blurb": "",
    "routeBuilt": true,
@@ -521,10 +521,10 @@
     "County Road 103",
     "County Road 105"
    ],
-   "builtAt": "2026-12-06T02:48:41+00:00",
-   "buildKey": "def031816d72",
+   "builtAt": "2026-12-06T04:14:19+00:00",
+   "buildKey": "d1d438a25c1b",
    "warnings": [],
-   "twisty": 3
+   "twisty": 2
   },
   {
    "id": "loop-cross-timbers",
@@ -564,8 +564,8 @@
     "County Road 300",
     "County Road 341"
    ],
-   "builtAt": "2026-12-06T02:49:25+00:00",
-   "buildKey": "21e89ada1f53",
+   "builtAt": "2026-12-06T04:14:54+00:00",
+   "buildKey": "6664dd216951",
    "warnings": [],
    "twisty": 1
   },
@@ -592,7 +592,7 @@
      34.364
     ]
    ],
-   "approachMin": 153,
+   "approachMin": 154,
    "loopMin": 84,
    "loopMi": 54,
    "blurb": "",
@@ -607,8 +607,8 @@
     "310",
     "Indian Highway 144"
    ],
-   "builtAt": "2026-12-06T02:50:41+00:00",
-   "buildKey": "782a8b97e9dc",
+   "builtAt": "2026-12-06T04:15:42+00:00",
+   "buildKey": "737bcdd93ab6",
    "warnings": [
     "drives ~16.1 km out and back (via #1), kept: leads to Ouachita National Forest",
     "drives ~22.7 km out and back (near 34.34233,-94.81847), kept: curvy road"
@@ -642,8 +642,8 @@
      32.7676
     ]
    ],
-   "approachMin": 109,
-   "loopMin": 98,
+   "approachMin": 106,
+   "loopMin": 97,
    "loopMi": 78,
    "blurb": "",
    "routeBuilt": true,
@@ -657,8 +657,8 @@
     "FM-2201",
     "FM-4"
    ],
-   "builtAt": "2026-12-06T02:50:46+00:00",
-   "buildKey": "dd75d6aea645",
+   "builtAt": "2026-12-06T04:15:47+00:00",
+   "buildKey": "f5dd4a7351d2",
    "warnings": [],
    "twisty": 1
   },
@@ -689,7 +689,7 @@
      33.759
     ]
    ],
-   "approachMin": 54,
+   "approachMin": 55,
    "loopMin": 137,
    "loopMi": 101,
    "blurb": "",
@@ -704,13 +704,13 @@
     "N Main St",
     "NE 1st St"
    ],
-   "builtAt": "2026-12-06T02:50:51+00:00",
-   "buildKey": "a1a37d0d4e15",
+   "builtAt": "2026-12-06T04:16:35+00:00",
+   "buildKey": "9f946349a8a5",
    "warnings": [
     "drives ~0.4 km out and back (near 33.84767,-96.56389); move that point onto the loop",
     "drives ~1.5 km out and back (via #3); move that point onto the loop; to keep it anyway add 3 to keepOutAndBack",
     "drives ~0.9 km out and back (via #3); move that point onto the loop; to keep it anyway add 3 to keepOutAndBack",
-    "drives ~0.7 km out and back (via #3), kept: curvy road"
+    "drives ~0.7 km out and back (via #3); move that point onto the loop; to keep it anyway add 3 to keepOutAndBack"
    ],
    "twisty": 1
   },
@@ -737,7 +737,7 @@
      34.6387
     ]
    ],
-   "approachMin": 169,
+   "approachMin": 171,
    "loopMin": 138,
    "loopMi": 113,
    "blurb": "",
@@ -752,8 +752,8 @@
     "N 12th St",
     "AR-8"
    ],
-   "builtAt": "2026-12-06T02:50:54+00:00",
-   "buildKey": "fc64cd8533d7",
+   "builtAt": "2026-12-06T04:16:39+00:00",
+   "buildKey": "c1bca1140ad3",
    "warnings": [],
    "twisty": 4
   },
@@ -787,11 +787,21 @@
      33.3628
     ]
    ],
-   "approachMin": null,
-   "loopMin": 30,
+   "approachMin": 21,
+   "loopMin": 27,
    "loopMi": 17,
    "blurb": "FM 455 winds east out of Celina through Weston, the curviest stretch of road near home.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 5,
+   "roads": [
+    "FM-455"
+   ],
+   "builtAt": "2026-12-06T04:16:41+00:00",
+   "buildKey": "d2dbe14803c8",
+   "backMin": 26,
+   "approachEndMin": 30,
+   "qualifies": true,
+   "warnings": []
   },
   {
    "id": "stretch-preston",
@@ -819,11 +829,25 @@
      33.8433
     ]
    ],
-   "approachMin": null,
-   "loopMin": 20,
-   "loopMi": 10,
+   "approachMin": 52,
+   "loopMin": 16,
+   "loopMi": 11,
    "blurb": "TX 289 (Preston Bend Rd) runs up the wooded Preston Peninsula into Lake Texoma.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "roads": [
+    "FM-996",
+    "TX-289",
+    "Fort Worth Dr",
+    "Connecting Rd",
+    "Preston Bend Rd"
+   ],
+   "builtAt": "2026-12-06T04:16:42+00:00",
+   "buildKey": "446d487ae453",
+   "backMin": 17,
+   "approachEndMin": 64,
+   "qualifies": true,
+   "warnings": []
   }
  ]
 }
