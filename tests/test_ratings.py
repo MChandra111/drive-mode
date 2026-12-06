@@ -245,5 +245,65 @@ class TestFile(RouteFixture):
         self.assertEqual(R.RATINGS_FILE.read_text(encoding="utf-8"), R.dumps(doc))
 
 
+class TestImport(RouteFixture):
+    """Ratings exported from the app (js/ratings.js exportDoc) -> data/ratings.json entries."""
+
+    def export(self, *ratings):
+        return {"kind": "drive-mode-ratings", "version": 1, "exportedAt": "2026-12-14T20:00:00Z", "ratings": list(ratings)}
+
+    def app(self, **kw):
+        return {"date": "2026-12-14", "route": "loop-test", "fromM": 3000, "toM": 6000, "buildKey": "aaa111",
+                "road": "FM 455", "score": 5, "why": "sweepers", "tags": ["sweepers", "hills"], **kw}
+
+    def run_import(self, doc, *ratings):
+        return R.import_export(doc, self.export(*ratings), loops=LOOPS, routes_dir=self.dir)
+
+    def test_adds_a_valid_entry(self):
+        doc = R.empty_doc()
+        added, updated, problems = self.run_import(doc, self.app(), self.app(route="stretch-test", direction="rev", buildKey="bbb222", score=2, tags=["straight"]))
+        self.assertEqual((len(added), updated, problems), (2, [], []))
+        e = added[0]
+        self.assertEqual((e["id"], e["source"], e["road"], e["fromM"], e["toM"], e["score"]), ("2026-12-14#1", "route", "FM 455", 3000, 6000, 5))
+        self.assertGreater(e["features"]["degPerMi"], 100)  # the wiggly part
+        self.assertEqual(added[1]["direction"], "rev")
+        self.assertEqual(list(e)[:9], ["id", "date", "source", "route", "fromM", "toM", "buildKey", "road", "coords"])
+        self.assertEqual(R.validate(doc, LOOPS, self.dir), ([], []))
+
+    def test_same_section_updates_and_repeats_skip(self):
+        doc = R.empty_doc()
+        self.run_import(doc, self.app())
+        added, updated, _ = self.run_import(doc, self.app())
+        self.assertEqual((added, updated), ([], []))
+        added, updated, _ = self.run_import(doc, self.app(score=4, why="good"))
+        self.assertEqual((len(added), len(updated), len(doc["ratings"])), (0, 1, 1))
+        self.assertEqual((doc["ratings"][0]["score"], doc["ratings"][0]["why"]), (4, "good"))
+
+    def test_rebuilt_route_uses_the_saved_coords(self):
+        doc = R.empty_doc()
+        coords = [xy(x, 0) for x in range(0, 2001, 100)]
+        added, _, _ = self.run_import(doc, self.app(buildKey="old999", coords=coords))
+        e = added[0]
+        self.assertEqual((e["buildKey"], len(e["coords"])), ("old999", 21))
+        self.assertLess(e["features"]["degPerMi"], 5)  # the saved straight line, not today's route
+        errs, warns = R.validate(doc, LOOPS, self.dir)
+        self.assertEqual(errs, [])
+        self.assertTrue(any("rebuilt" in w for w in warns))
+
+    def test_bad_ratings_are_skipped(self):
+        doc = R.empty_doc()
+        added, _, problems = self.run_import(
+            doc, self.app(route="loop-nope"), self.app(score=7), self.app(fromM=5000, toM=4000),
+            self.app(route="stretch-test"), self.app(tags=["Bad Tag"]), self.app(extra=1), self.app(toM=99999),
+            "junk", self.app())
+        self.assertEqual(len(added), 1)
+        self.assertEqual(len(problems), 8, problems)
+
+    def test_not_an_export(self):
+        with self.assertRaises(ValueError):
+            R.import_export(R.empty_doc(), {"ratings": []}, loops=LOOPS, routes_dir=self.dir)
+        with self.assertRaises(ValueError):
+            R.import_export(R.empty_doc(), dict(self.export(), version=2), loops=LOOPS, routes_dir=self.dir)
+
+
 if __name__ == "__main__":
     unittest.main()

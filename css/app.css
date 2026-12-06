@@ -219,3 +219,27 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 #speedBox { transition: background-color .2s, color .2s; }
 #speedBox.over { background: var(--red); }
 #speedBox.over b, #speedBox.over span { color: #fff; }
+
+/* ---------- rate the roads ---------- */
+.bar h1 .sub { display: block; font-size: .9rem; font-weight: 500; color: var(--muted); }
+.mapbox.short { height: 26vh; min-height: 180px; margin: 0 0 12px; position: sticky; top: var(--safe-top); z-index: 2; box-shadow: 0 4px 12px var(--shadow); }
+.rsecs { display: grid; gap: 10px; }
+.rsec { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--r); padding: 6px 12px 12px; display: grid; gap: 8px; }
+.rsec.rated { border-left-color: var(--maroon); }
+.rsec.on { border-color: var(--gold); border-left-color: var(--gold); }
+.rname { display: grid; gap: 2px; min-height: var(--tap); padding: 6px 0 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.rname b { font-size: 1.05rem; }
+.rname span { font-size: .85rem; color: var(--muted); }
+.rscore { display: flex; gap: 8px; }
+.rscore button { flex: 1 1 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.rscore button span { font-size: 1.4rem; line-height: 1.1; }
+.rscore button[aria-pressed=true] { background: var(--maroon); border-color: var(--maroon); color: var(--on-accent); }
+.rwhy { display: grid; gap: 8px; }
+.rtags { display: flex; flex-wrap: wrap; gap: 6px; }
+.rtags button { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--ink); font: inherit; font-size: .88rem; cursor: pointer; touch-action: manipulation; }
+.rtags button[aria-pressed=true] { background: var(--maroon); border-color: var(--maroon); color: var(--on-accent); }
+.rwhy input { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--cream); color: var(--ink); font: inherit; font-size: 16px; /* 16px+ keeps iOS from zooming in */ }
+.rbtns { display: flex; align-items: center; gap: 8px; }
+.rbtns .btn { flex: none; min-height: 44px; padding: 0 14px; }
+.linkbtn:disabled { opacity: .4; cursor: default; }
+.rexport { margin-top: 18px; }
