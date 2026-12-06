@@ -222,6 +222,76 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertEqual(asked, [])
         self.assertEqual(len(out[0]), len(curvy))
 
+    def test_straight_out_and_back_kept_when_it_leads_somewhere(self):
+        long_ = self._spur_loop([(4000, 0, 40)])
+        pts = self._stops_for(long_, 6500 + 4000)
+        seen = []
+        moves, kept = B._uturn_moves(pts, (long_, [], B.line_length(long_), 0, []),
+                                     scenic=lambda p: seen.append(p) or "Lake Murray")
+        self.assertEqual(kept, {2: "leads to Lake Murray"})
+        self.assertNotIn(2, moves)
+        self.assertTrue(self._near(seen[0], pts[2], 200))  # asked about the end of the road
+        moves, kept = B._uturn_moves(pts, (long_, [], B.line_length(long_), 0, []), scenic=lambda p: "")
+        self.assertIn(2, moves)
+        moves, kept = B._uturn_moves(pts, (long_, [], B.line_length(long_), 0, []), scenic=lambda p: None)  # lookup failed
+        self.assertIn(2, moves)
+
+    def test_keep_and_cut_choices_win(self):
+        long_ = self._spur_loop([(4000, 0, 40)])  # straight
+        pts = self._stops_for(long_, 6500 + 4000)
+        parsed = (long_, [], B.line_length(long_), 0, [])
+        asked = []
+        moves, kept = B._uturn_moves(pts, parsed, keep={2}, scenic=lambda p: asked.append(p) or "")
+        self.assertEqual((moves.get(2), kept), (None, {2: "you asked to keep it"}))
+        self.assertEqual(asked, [])  # no lookup needed
+        y = lambda i: 40 * math.sin(i * 10 / 300 * 2 * math.pi)
+        curvy = self._spur_loop([(10, y(i + 1) - y(i), 1) for i in range(400)])
+        pts = self._stops_for(curvy, 6500 + 4000)
+        moves, kept = B._uturn_moves(pts, (curvy, [], B.line_length(curvy), 0, []), cut={2})
+        self.assertIn(2, moves)
+        self.assertEqual(kept, {})
+
+    def test_out_and_back_choices_ignore_bad_numbers(self):
+        logged = []
+        keep, cut = B.out_and_back_choices({"via": [[0, 0], [1, 1]], "keepOutAndBack": [1, 2, 5, "x"], "cutOutAndBack": [2]},
+                                           log=logged.append)
+        self.assertEqual((keep, cut), ({1}, {2}))  # cut wins over keep
+        self.assertTrue(any("5" in m for m in logged))
+
+    def test_build_key_changes_with_choices(self):
+        loop = {"start": [0, 0], "via": [[1, 1]]}
+        self.assertNotEqual(B.build_key(loop), B.build_key({**loop, "keepOutAndBack": [1]}))
+
+    def test_scenery_ranks_places_tries_mirrors_and_remembers(self):
+        B._scenery_cache.clear()
+        calls = []
+
+        def fetch(url, body=None):
+            calls.append(url)
+            if url.startswith(B.OVERPASS[0]):
+                raise ValueError("HTML error page")
+            return {"elements": [{"tags": {"leisure": "park", "name": "Flower Park"}},
+                                 {"tags": {"tourism": "camp_site"}},
+                                 {"tags": {"boundary": "protected_area", "leisure": "park", "name": "Chickasaw National Recreation Area"}}]}
+        here = [-96.968, 34.507]
+        self.assertEqual(B.scenery(here, fetch, log=lambda *_: None), "Chickasaw National Recreation Area")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("around%3A500", calls[1])
+        self.assertEqual(B.scenery([here[0] + 0.001, here[1]], fetch, log=lambda *_: None), "Chickasaw National Recreation Area")
+        self.assertEqual(len(calls), 2)  # remembered: ~90 m away
+        self.assertEqual(B._scenic_name([{"tags": {"tourism": "viewpoint"}}]), "a viewpoint")
+        self.assertEqual(B._scenic_name([]), "")
+
+    def test_scenery_none_when_nobody_answers(self):
+        B._scenery_cache.clear()
+
+        def fetch(url, body=None):
+            raise RuntimeError("HTTP 502")
+        logged = []
+        self.assertIsNone(B.scenery([-94.64, 34.47], fetch, log=logged.append))
+        self.assertTrue(any("curves only" in m for m in logged))
+        B._scenery_cache.clear()
+
     def test_uturn_on_a_divided_road_and_side_street_counts_once_from_the_outer_junction(self):
         # East 5 km, turn north 300 m up the westbound carriageway, U-turn, back down the other one (25 m over),
         # then on east. The stop sits at the top.
