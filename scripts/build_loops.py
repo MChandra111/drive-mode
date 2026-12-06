@@ -671,6 +671,127 @@ def scenery(p, fetch=http_fetch, log=print):
     return None
 
 
+# ---------------------------------------------------------------- stops along the way
+# "Interesting stops": named parks and protected areas, lakes, viewpoints and marinas near the road.
+# They add a little to a road's appeal; the drive itself (curves) stays what counts.
+STOPS_RADIUS_M = 500     # a built route lists stops this close to it
+STOPS_MAX = 5            # ...at most this many on the drive card
+STOP_RANK = {"park": 0, "lake": 1, "viewpoint": 2, "marina": 3}
+STOP_GENERIC = {"viewpoint": "a viewpoint", "marina": "a marina"}
+# A leisure=park counts only when it's more than a town park: state, national, wildlife, a lake park...
+STOP_PARK_NAME = re.compile(r"\b(state|national|wildlife|nature|preserve|recreation|regional|county|lake|"
+                            r"wilderness|grassland|forest|canyon|falls|scenic|public use area)\b", re.I)
+# Placeholder names, and the NRCS flood-control stock ponds ("Soil Conservation Service Site 17 Reservoir")
+STOP_JUNK_NAME = re.compile(r"noname|unnamed|^(lake|pond|reservoir)$|soil con[a-z]*vation|\bsite\s*(number\s*|no\.?\s*)?\d", re.I)
+STOP_LAKE_NAME = re.compile(r"\b(lake|reservoir)\b", re.I)
+STOP_MIN_SIZE_M = {"park": 300, "lake": 500}  # across (bounding-box diagonal): skips pocket parks and ponds
+STOP_TAG_FILTERS = ('[boundary~"^(protected_area|national_park)$"][name]', '[leisure~"^(park|nature_reserve)$"][name]',
+                    '[natural=water][name]', '[tourism=viewpoint]', '[leisure=marina]')
+
+
+def stop_kind(tags):
+    """'park', 'lake', 'viewpoint' or 'marina' when an OpenStreetMap feature is worth a stop, else None."""
+    name = tags.get("name", "")
+    if STOP_JUNK_NAME.search(name):
+        name = ""
+    if tags.get("tourism") == "viewpoint":
+        return "viewpoint"
+    if tags.get("leisure") == "marina":
+        return "marina"
+    if name and (tags.get("boundary") in ("protected_area", "national_park") or tags.get("leisure") == "nature_reserve"):
+        return "park"
+    if name and tags.get("leisure") == "park" and STOP_PARK_NAME.search(name):
+        return "park"
+    if name and tags.get("natural") == "water":
+        w = tags.get("water")
+        if w in ("lake", "reservoir") or (w is None and STOP_LAKE_NAME.search(name)):
+            return "lake"
+    return None
+
+
+def stop_label(kind, tags):
+    name = tags.get("name", "")
+    if not name or STOP_JUNK_NAME.search(name):
+        return STOP_GENERIC.get(kind, "")
+    if kind == "park":  # "Ray Roberts Lake State Park - Elm Fork Unit": one park, however many units
+        name = name.split(" - ")[0].strip()
+    return name
+
+
+def stop_big_enough(kind, bb):
+    """bb = (west, south, east, north) or None (a node: always big enough)."""
+    need = STOP_MIN_SIZE_M.get(kind)
+    return not need or bb is None or haversine(bb[:2], bb[2:]) >= need
+
+
+def _stops_query(coords):
+    """Overpass query for stops within STOPS_RADIUS_M of the line, plus parks the line runs inside."""
+    length = line_length(coords)
+    line = thin(coords, max(400.0, length / 100))  # keeps the URL short (~100 points)
+    poly = ",".join(f"{lat:.4f},{lng:.4f}" for lng, lat in line)
+    m = 0.01  # ~1 km round the route's box
+    bb = (f"({min(p[1] for p in coords) - m:.4f},{min(p[0] for p in coords) - m:.4f},"
+          f"{max(p[1] for p in coords) + m:.4f},{max(p[0] for p in coords) + m:.4f})")
+    inside = "".join(f"is_in({lat:.4f},{lng:.4f});" for lng, lat in thin(coords, max(5000.0, length / 15)))
+    return (f'[out:json][timeout:90];({inside})->.in;'
+            f'(area.in[boundary~"^(protected_area|national_park)$"][name];area.in[leisure~"^(park|nature_reserve)$"][name];)->.pa;'
+            f'(' + "".join(f"nwr{f}{bb};" for f in STOP_TAG_FILTERS) + ')->.cand;'
+            f'(way(pivot.pa);rel(pivot.pa);nwr.cand(around:{STOPS_RADIUS_M},{poly}););out tags bb;')
+
+
+def pick_stops(elements, coords, limit=STOPS_MAX):
+    """Overpass elements -> up to `limit` stop names, best kinds first, listed in the order you reach them."""
+    if not coords:
+        return []
+    grid_pts = thin(coords, 200.0)
+    along = [0.0]
+    for a, b in zip(grid_pts, grid_pts[1:]):
+        along.append(along[-1] + haversine(a, b))
+    found = {}
+    for el in elements:
+        t = el.get("tags", {})
+        kind = stop_kind(t)
+        if not kind:
+            continue
+        b = el.get("bounds")
+        bb = (b["minlon"], b["minlat"], b["maxlon"], b["maxlat"]) if b else None
+        if not stop_big_enough(kind, bb):
+            continue
+        at = [el["lon"], el["lat"]] if "lon" in el else [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] if bb else None
+        name = stop_label(kind, t)
+        k = name.lower()
+        m = min(range(len(grid_pts)), key=lambda i: haversine(grid_pts[i], at)) if at else 0
+        cand = (STOP_RANK[kind], along[m], name)
+        if k not in found or cand < found[k]:
+            found[k] = cand
+    best = sorted(found.values())[:limit]
+    return [name for _, _, name in sorted(best, key=lambda c: c[1])]
+
+
+def stops_along(coords, fetch=http_fetch, log=print, retry_s=20):
+    """Named stops along a route (see pick_stops), or None if OpenStreetMap couldn't be asked
+    (each mirror is tried twice, retry_s apart: the free servers are often briefly too busy)."""
+    url = "?" + urllib.parse.urlencode({"data": _stops_query(coords)})
+    err = None
+    for base in OVERPASS + ("",) + OVERPASS:
+        if not base:
+            if err == "no data":  # an answer, just not Overpass's: asking again won't help
+                break
+            time.sleep(retry_s)
+            continue
+        try:
+            data = fetch(base + url)
+        except (RuntimeError, KeyRejected, ValueError) as e:
+            err = e
+            continue
+        if not isinstance(data, dict) or "elements" not in data:
+            err = "no data"
+            continue
+        return pick_stops(data["elements"], coords)
+    log(f"      couldn't look up stops along the way ({str(err)[:80]})")
+    return None
+
+
 def point_along(coords, m):
     """The point m metres along the line."""
     if m <= 0:
@@ -1046,6 +1167,11 @@ def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
     loop["loopMin"] = round(time_s / 60)
     loop["loopMi"] = round(length_m / 1609.344)
     loop["roads"] = roads_driven(instr)
+    stops = stops_along(coords, fetch, log)
+    if stops is not None:  # couldn't ask: leave it out, so the next build fills it in
+        loop["stops"] = stops
+    else:
+        loop.pop("stops", None)
     loop["routeBuilt"] = True
     loop["builtAt"] = now
     loop["buildKey"] = build_key(loop)
@@ -1081,6 +1207,23 @@ def limit_warnings(loop, route_doc):
             hint = f"; to keep it anyway add {s['nearVia']} to keepOutAndBack" if s["nearVia"] else ""
             w.append(f"drives ~{s['lengthM'] / 1000:.1f} km out and back ({where}); move that point onto the loop{hint}")
     return w
+
+
+def fill_stops(loops, fetch=http_fetch, log=print):
+    """Stops for built drives that don't have them yet, from their saved routes: OpenStreetMap only,
+    no TomTom requests, so adding the field doesn't need a full rebuild. Returns how many were filled."""
+    n = 0
+    for loop in loops:
+        f = ROUTES_DIR / f"{loop['id']}.json"
+        if "stops" in loop or not loop.get("routeBuilt") or needs_build(loop) or not f.exists():
+            continue
+        stops = stops_along(json.loads(f.read_text())["coords"], fetch, log)
+        if stops is not None:
+            loop["stops"] = stops
+            n += 1
+            log(f"  stops for {loop['id']}: {', '.join(stops) or 'none'}")
+        time.sleep(1)  # be gentle with the free Overpass servers
+    return n
 
 
 def needs_build(loop):
@@ -1124,8 +1267,11 @@ def main(argv=None, fetch=http_fetch):
         todo = [l for l in loops if needs_build(l)]
     else:
         todo = list(loops)
+    filled = fill_stops(loops, fetch)
+    if filled:
+        save()
     if not todo:
-        print("Nothing to build.")
+        print("Nothing to build." + (f" Added stops to {filled} drive(s)." if filled else ""))
         write_summary(["## Routes: nothing new to build (all loops up to date)"])
         return 0
 
