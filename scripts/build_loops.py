@@ -58,6 +58,25 @@ FIDELITY_M = 40.0
 STATE_ABBR = {"Texas": "TX", "Oklahoma": "OK", "Arkansas": "AR", "Louisiana": "LA", "New Mexico": "NM", "Kansas": "KS"}
 
 
+# ---------------------------------------------------------------- reporting
+IN_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"
+_summary: list[str] = []
+
+
+def gh(level, msg):
+    """In GitHub Actions, also raise an annotation so it shows on the run page without opening logs."""
+    if IN_ACTIONS:
+        print(f"::{level}::{msg.replace(chr(10), ' ')}")
+    _summary.append(f"- {'❌' if level == 'error' else '⚠️'} {msg}")
+
+
+def write_summary(lines):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+
 # ---------------------------------------------------------------- geometry
 def haversine(a, b):
     r = 6371008.8
@@ -254,9 +273,16 @@ def http_fetch(url: str, body: dict | None = None) -> dict:
             return json.load(r)
     except urllib.error.HTTPError as e:
         msg = e.read().decode("utf-8", "replace")[:400]
-        if e.code == 403:
-            raise SystemExit(f"TomTom refused the key (403). Over the daily limit or wrong key?\n{msg}")
+        if e.code in (401, 403):
+            raise KeyRejected(f"TomTom refused the key (HTTP {e.code}). Wrong key, key without the Routing API, "
+                              f"or over the daily limit. TomTom said: {msg}") from None
         raise RuntimeError(f"HTTP {e.code}: {msg}") from None
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"network error: {e.reason}") from None
+
+
+class KeyRejected(Exception):
+    pass
 
 
 def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, supporting=None, fetch=http_fetch):
@@ -485,7 +511,8 @@ def main(argv=None, fetch=http_fetch):
     ap.add_argument("--hilliness", choices=["low", "normal", "high"])
     args = ap.parse_args(argv)
 
-    key = os.environ.get("TOMTOM_KEY")
+    _summary.clear()
+    key = (os.environ.get("TOMTOM_KEY") or "").strip()
     if not key:
         sys.exit("Set TOMTOM_KEY first:  export TOMTOM_KEY=your_key")
     home = [float(x) for x in args.home.split(",")] if args.home else None
@@ -511,30 +538,39 @@ def main(argv=None, fetch=http_fetch):
         todo = list(loops)
     if not todo:
         print("Nothing to build.")
+        write_summary(["## Routes: nothing new to build (all loops up to date)"])
         return 0
 
-    problems = 0
+    problems = failed = built = 0
     for i, loop in enumerate(todo, 1):
         print(f"[{i}/{len(todo)}] {loop['id']}")
         try:
             rd, warn = build_one(loop, key, home, extra, fetch)
-        except RuntimeError as e:
+        except KeyRejected as e:
+            gh("error", str(e))
+            write_summary(["## Route build stopped", *_summary])
+            return 1
+        except (RuntimeError, ValueError, KeyError, OSError) as e:
             print(f"      FAILED: {e}")
-            problems += 1
+            gh("error", f"{loop['id']}: {e}")
+            failed += 1
             continue
+        built += 1
         (ROUTES_DIR / f"{loop['id']}.json").write_text(json.dumps(rd, separators=(",", ":")))
         warn += limit_warnings(loop, rd)
         loop["warnings"] = warn
         print(f"      {loop['loopMin']} min, {loop['loopMi']} mi, {len(rd['instructions'])} turns")
         for w in warn:
             print(f"      ! {w}")
+            gh("warning", f"{loop['id']}: {w}")
             problems += 1
         save()
         time.sleep(0.3)  # free tier allows ~5 requests/second
 
-    print(f"\nDone. {problems} warning(s). Commit data/ and push to update the site.")
-    return 0
+    print(f"\nDone. Built {built}, failed {failed}, {problems} warning(s). Commit data/ and push to update the site.")
+    write_summary([f"## Routes: built {built}, failed {failed}, {problems} warning(s)", *_summary])
+    return 1 if failed and not built else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
