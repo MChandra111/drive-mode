@@ -10,6 +10,8 @@ the owner tells Claude how the roads were, and Claude adds the entries with this
   python scripts/ratings.py add --route stretch-fm455 --rev --road "FM 455" --score 5 --why "..."
   # a discovered section that isn't in a route yet (discovery/<name>.geojson, by rank or OSM way id)
   python scripts/ratings.py add --discovery discovery/discovery.geojson --rank 3 --score 4 --why "..."
+  # ratings tapped in the app after a drive ("Rate the roads" -> Share), as a file
+  python scripts/ratings.py import drive-mode-ratings-2026-12-14.json [--dry-run]
   python scripts/ratings.py check     # validate the file (also run by the unit tests)
   python scripts/ratings.py list      # one line per rating
 
@@ -299,6 +301,109 @@ def add(doc, entry):
     return entry
 
 
+# ---------------------------------------------------------------- import from the app
+EXPORT_KIND = "drive-mode-ratings"  # js/ratings.js exportDoc()
+APP_KEYS = {"date", "route", "direction", "fromM", "toM", "buildKey", "road", "score", "why", "tags", "coords"}
+
+
+def same_section(a, b):
+    return (a.get("source") == "route" and a.get("date") == b.get("date") and a.get("route") == b.get("route")
+            and a.get("direction") == b.get("direction") and a.get("fromM") == b.get("fromM") and a.get("toM") == b.get("toM"))
+
+
+def check_app_rating(r, loops):
+    """Problems with one rating from the app's export (a list; empty means fine)."""
+    errs = []
+    extra = set(r) - APP_KEYS
+    if extra:
+        errs.append(f"unknown fields {sorted(extra)}")
+    if not isinstance(r.get("date"), str) or not DATE_RE.match(r["date"]):
+        errs.append("date should be YYYY-MM-DD")
+    lp = loops.get(r.get("route"))
+    if lp is None:
+        errs.append(f"no route {r.get('route')!r} in loops.json")
+    elif is_stretch(lp) and r.get("direction") not in ("fwd", "rev"):
+        errs.append("a stretch rating needs direction fwd or rev")
+    elif not is_stretch(lp) and r.get("direction") is not None:
+        errs.append("a loop has no direction")
+    if not (isinstance(r.get("fromM"), int) and isinstance(r.get("toM"), int) and 0 <= r["fromM"] < r["toM"]):
+        errs.append("fromM/toM should be whole metres, fromM < toM")
+    if r.get("score") not in (1, 2, 3, 4, 5) or isinstance(r.get("score"), bool):
+        errs.append("score should be a whole number 1-5")
+    if not isinstance(r.get("why", ""), str):
+        errs.append("why should be text")
+    tags = r.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(t, str) and TAG_RE.match(t) for t in tags):
+        errs.append("tags should be a list of lower-case-words")
+    c = r.get("coords")
+    if c is not None and not (isinstance(c, list) and len(c) >= 2 and all(
+            isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) for v in p) for p in c)):
+        errs.append("coords should be 2+ [lng, lat] points")
+    return errs
+
+
+def app_entry(r, *, loops, routes_dir=ROUTES_DIR, sources=None, discovered=()):
+    """A data/ratings.json entry for one rating from the app. If the route hasn't been rebuilt since
+    (same buildKey), the section comes from the route file as built; if it has, from the coordinates
+    the app saved (fromM/toM and the old buildKey are kept, so `check` flags it)."""
+    lp = loops[r["route"]]
+    common = dict(score=r["score"], why=r.get("why", "").strip(), tags=r.get("tags", []), date=r["date"])
+    if r.get("buildKey") == lp.get("buildKey") or not r.get("coords"):
+        e = route_entry(r["route"], rev=r.get("direction") == "rev", miles=(r["fromM"], r["toM"]), loops=loops,
+                        routes_dir=routes_dir, sources=sources, discovered=discovered, **common)
+    else:
+        coords = [[round(x, 5), round(y, 5)] for x, y in r["coords"]]
+        trees, terrain = sources(coords) if sources else (None, None)
+        feats, src, ways = features_for(coords, trees, terrain, discovered)
+        e = {"date": r["date"], "source": "route", "route": r["route"]}
+        if is_stretch(lp):
+            e["direction"] = r["direction"]
+        e.update({"fromM": r["fromM"], "toM": r["toM"], "buildKey": r.get("buildKey"), "coords": coords})
+        if ways:
+            e["osmWays"] = ways
+        e.update({"score": common["score"], "why": common["why"], "tags": list(common["tags"]),
+                  "features": feats, "featuresFrom": src})
+    if r.get("road"):
+        e["road"] = r["road"]
+    return {k: e[k] for k in ENTRY_ORDER if k in e}  # same field order as `add`
+
+
+ENTRY_ORDER = ("date", "source", "route", "direction", "fromM", "toM", "buildKey", "road", "coords",
+               "osmWays", "score", "why", "tags", "features", "featuresFrom")
+
+
+def import_export(doc, export, *, loops=None, routes_dir=ROUTES_DIR, sources=None, discovered=()):
+    """Merge the app's exported ratings into `doc`. A rating of a section already in the file (same
+    day, route, direction and metres) updates its score, why and tags; an identical one is skipped.
+    Returns (added, updated, problems): entries, entries, ["rating N: ..."]."""
+    if not isinstance(export, dict) or export.get("kind") != EXPORT_KIND or not isinstance(export.get("ratings"), list):
+        raise ValueError("not a Drive Mode ratings file (from the app's Rate the roads -> Share)")
+    if export.get("version") != 1:
+        raise ValueError(f"ratings file version {export.get('version')!r}; this script reads version 1")
+    loops = loops if loops is not None else loops_by_id()
+    added, updated, problems = [], [], []
+    for i, r in enumerate(export["ratings"], 1):
+        errs = check_app_rating(r, loops) if isinstance(r, dict) else ["not an object"]
+        if errs:
+            problems.append(f"rating {i}: " + "; ".join(errs))
+            continue
+        old = next((x for x in doc["ratings"] if same_section(x, r)), None)
+        if old is not None:
+            new = {"score": r["score"], "why": r.get("why", "").strip(), "tags": list(r.get("tags", []))}
+            if all(old.get(k) == v for k, v in new.items()):
+                continue
+            old.update(new)
+            updated.append(old)
+            continue
+        try:
+            e = app_entry(r, loops=loops, routes_dir=routes_dir, sources=sources, discovered=discovered)
+        except (ValueError, FileNotFoundError) as ex:
+            problems.append(f"rating {i}: {ex}")
+            continue
+        added.append(add(doc, e))
+    return added, updated, problems
+
+
 # ---------------------------------------------------------------- validation
 def validate(doc, loops=None, routes_dir=ROUTES_DIR):
     """(errors, warnings). Errors break the schema; warnings are worth a look (e.g. a route was
@@ -403,6 +508,10 @@ def main(argv=None):
     a_add.add_argument("--date", default=dt.date.today().isoformat())
     a_add.add_argument("--offline", action="store_true", help="no WorldCover / terrain fetches")
     a_add.add_argument("--dry-run", action="store_true", help="print the entry, don't save")
+    a_imp = sub.add_parser("import", help="add ratings exported from the app (Rate the roads -> Share)")
+    a_imp.add_argument("file", help="drive-mode-ratings-<date>.json")
+    a_imp.add_argument("--offline", action="store_true", help="no WorldCover / terrain fetches")
+    a_imp.add_argument("--dry-run", action="store_true", help="show what would change, don't save")
     sub.add_parser("check", help="validate data/ratings.json")
     sub.add_parser("list", help="one line per rating")
     a = ap.parse_args(argv)
@@ -420,6 +529,31 @@ def main(argv=None):
         for r in doc["ratings"]:
             print(summary(r))
         return 0
+    if a.cmd == "import":
+        try:
+            export = json.loads(Path(a.file).read_text(encoding="utf-8-sig"))
+            added, updated, problems = import_export(doc, export, sources=None if a.offline else online_sources,
+                                                     discovered=discovery_features())
+        except (ValueError, OSError) as e:
+            print("error:", e)
+            return 2
+        for p in problems:
+            print("skipped", p)
+        for r in added:
+            print("added  ", summary(r))
+        for r in updated:
+            print("updated", summary(r))
+        errs, warns = validate(doc)
+        for w in warns:
+            print("warning:", w)
+        if errs:
+            print("error: the file wouldn't validate:", *errs, sep="\n  ")
+            return 2
+        print(f"{len(added)} added, {len(updated)} updated, {len(problems)} skipped")
+        if (added or updated) and not a.dry_run:
+            save(doc)
+            print(f"saved to {RATINGS_FILE.relative_to(ROOT)}")
+        return 1 if problems else 0
 
     tags = [t.strip() for t in a.tags.split(",") if t.strip()]
     common = dict(score=a.score, why=a.why, tags=tags, date=a.date)

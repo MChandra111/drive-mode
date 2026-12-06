@@ -1,6 +1,7 @@
 // Drive Mode: curvy-road loop finder and on-the-road loop follower.
 import * as G from "./geo.js";
 import { LoopNavigator } from "./nav.js";
+import * as RT from "./ratings.js";
 
 // ---------------------------------------------------------------- config
 const STYLES = {
@@ -50,6 +51,12 @@ const savedDrive = {
   for: (id, rev = false) => { const d = savedDrive.get(); return d && d.id === id && !!d.rev === rev ? d : null; },
   set: (d) => store.set("dm-drive", d),
   clear: () => store.set("dm-drive", null),
+};
+// Road ratings (taste-model Phase 2): [{ date, route, direction?, fromM, toM, buildKey, road, score, why, tags, coords }].
+// Exported as a file for `python scripts/ratings.py import`.
+const ratingStore = {
+  all: () => store.get("dm-ratings", []),
+  set: (list) => store.set("dm-ratings", list),
 };
 const fmtClock = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const fmtDay = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
@@ -158,8 +165,9 @@ async function route() {
   const [view, id, ...opts] = h.split("/");
   const found = loops.find((l) => l.id === id);
   const loop = found && oriented(found, opts.includes("rev"));
-  currentView = (view === "loop" || view === "drive") && loop ? view : "list";
+  currentView = (view === "loop" || view === "drive" || view === "rate") && loop ? view : "list";
   if (currentView === "loop") await renderLoop(loop);
+  else if (currentView === "rate") await renderRate(loop);
   else if (currentView === "drive") await renderDrive(loop, opts.includes("sim"));
   else renderList();
   scrollTo(0, currentView === "list" ? listScrollY : 0);
@@ -222,6 +230,7 @@ function renderList() {
         ${["auto", "day", "night"].map((t) => `<button data-v="${t}" aria-pressed="${settings.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></div>
       <div class="opt"><span>Directions to the start in</span><span class="seg" id="mapsApp">
         <button data-v="apple" aria-pressed="${settings.mapsApp === "apple"}">Apple</button><button data-v="google" aria-pressed="${settings.mapsApp === "google"}">Google</button></span></div>
+      ${ratingsOptHtml()}
     </section>
   </div>`;
 
@@ -295,6 +304,7 @@ function renderList() {
     if (b.dataset.act === "show") go(`#/loop/${loop.id}`);
     if (b.dataset.act === "maps") openExactRoute(loop, b);
   });
+  wireRatingsExport();
   for (const id of ["theme", "mapsApp"]) {
     $(`#${id}`).addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -421,6 +431,7 @@ async function renderLoop(loop) {
         <button class="btn" id="sim">Preview drive</button>
       </div>
       <p class="small">GPX is for Kurviger or GPX Viewer. Preview drive plays the loop with simulated GPS so you can try the cues at home.</p>
+      ${route.fallback ? "" : `<button class="btn" id="rate">Rate the roads${ratedCount(loop) ? ` (${ratedCount(loop)} rated)` : ""}</button>`}
     </div>
     <div class="history" id="history"></div>
     ${loop.warnings?.length ? `<details class="buildnotes"><summary>Route build notes</summary>
@@ -431,6 +442,7 @@ async function renderLoop(loop) {
   $("#back").onclick = back;
   $("#start").onclick = () => swap(`#/drive/${dirPath(loop)}`);
   $("#sim").onclick = () => swap(`#/drive/${dirPath(loop)}/sim`);
+  $("#rate")?.addEventListener("click", () => go(`#/rate/${dirPath(loop)}`));
   $("#dir")?.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || b.getAttribute("aria-pressed") === "true") return;
     swap(`#/loop/${loop.id}${b.dataset.rev === "1" ? "/rev" : ""}`);
@@ -607,6 +619,140 @@ async function saveOffline(route, btn) {
   }
 }
 
+// ---------------------------------------------------------------- rate the roads (after a drive)
+const ratedCount = (loop) => ratingStore.all().filter((r) => r.route === loop.id && (r.direction ?? null) === (isStretch(loop) ? (loop.rev ? "rev" : "fwd") : null)).length;
+
+async function renderRate(loop) {
+  document.title = `Rate the roads · ${loop.name}`;
+  const route = await getRoute(loop);
+  const sections = route.fallback ? [] : RT.routeSections(route);
+  const today = RT.localDate();
+  const dir = isStretch(loop) ? (loop.rev ? "rev" : "fwd") : null;
+  // Today's ratings for this drive, by section, so coming back shows what you tapped.
+  const mine = (s) => ratingStore.all().find((r) => RT.sameSection(r, { date: today, route: loop.id, direction: dir, fromM: s.fromM, toM: s.toM }));
+  const mi = (m) => (m / G.M_PER_MI).toFixed(1);
+  app.innerHTML = `
+  <div class="page rate">
+    <div class="bar"><button class="back" aria-label="Back" id="back">‹</button><h1 class="small">Rate the roads<span class="sub">${esc(loop.name)}${isStretch(loop) ? ` · toward ${esc(loop.endName)}` : ""}</span></h1></div>
+    ${sections.length ? `<p class="note">How was each road? Rate the ones you remember and skip the rest. Tap a road to see it on the map.</p>
+    <div class="mapbox short" id="map"></div>
+    <div class="rsecs" id="secs">${sections.map((s, i) => `
+      <article class="rsec" data-i="${i}">
+        <button class="rname" data-act="show"><b>${esc(s.road)}</b><span>Mile ${mi(s.fromM)}–${mi(s.toM)} · ${mi(s.toM - s.fromM)} mi${s.curvy ? " · curvy" : ""}</span></button>
+        <div class="rscore">${RT.SCORES.map((o) => `<button data-act="score" data-score="${o.score}" aria-pressed="false" aria-label="${o.label}"><span>${o.emoji}</span>${o.label}</button>`).join("")}</div>
+        <div class="rwhy hidden">
+          <div class="rtags">${RT.REASONS.map((o) => `<button data-act="tag" data-tag="${o.tag}" aria-pressed="false">${o.label}</button>`).join("")}</div>
+          <input type="text" data-act="why" maxlength="140" placeholder="Anything else? (optional)" enterkeyhint="done" autocomplete="off">
+        </div>
+      </article>`).join("")}</div>` : `<div class="empty">This ${what(loop)} has no turn list yet, so there are no roads to rate.</div>`}
+    <section class="settings rexport" aria-label="Your ratings">${ratingsOptHtml(true)}</section>
+  </div>`;
+  $("#back").onclick = back;
+  wireRatingsExport();
+
+  const save = (card) => {
+    const s = sections[+card.dataset.i];
+    const pressed = card.querySelector(".rscore [aria-pressed=true]");
+    const key = { date: today, route: loop.id, direction: dir, fromM: s.fromM, toM: s.toM };
+    if (!pressed) { ratingStore.set(RT.removeRating(ratingStore.all(), key)); }
+    else {
+      const tags = [...card.querySelectorAll(".rtags [aria-pressed=true]")].map((b) => b.dataset.tag);
+      const r = RT.makeRating({ loop, section: s, score: +pressed.dataset.score, tags, why: card.querySelector("input").value, date: today, coords: RT.sectionCoords(route.coords, s.fromM, s.toM) });
+      ratingStore.set(RT.upsert(ratingStore.all(), r));
+    }
+    refreshRatingsOpt();
+  };
+  const paint = (card, r) => {
+    card.querySelectorAll(".rscore button").forEach((b) => b.setAttribute("aria-pressed", !!r && +b.dataset.score === r.score));
+    card.querySelectorAll(".rtags button").forEach((b) => b.setAttribute("aria-pressed", !!r && r.tags.includes(b.dataset.tag)));
+    card.querySelector("input").value = r?.why || "";
+    card.querySelector(".rwhy").classList.toggle("hidden", !r);
+    card.classList.toggle("rated", !!r);
+  };
+  document.querySelectorAll(".rsec").forEach((card) => paint(card, mine(sections[+card.dataset.i])));
+
+  let map = null;
+  const show = (i) => {
+    document.querySelectorAll(".rsec").forEach((c) => c.classList.toggle("on", +c.dataset.i === i));
+    if (!map) return;
+    const s = sections[i];
+    const coords = RT.sectionCoords(route.coords, s.fromM, s.toM);
+    setLine(map, "pick", coords);
+    fitRoute(map, coords, 50);
+  };
+  $("#secs")?.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    const card = b.closest(".rsec");
+    if (b.dataset.act === "show") return show(+card.dataset.i);
+    if (b.dataset.act === "score") {
+      const on = b.getAttribute("aria-pressed") !== "true"; // tap the same one again to take it back
+      card.querySelectorAll(".rscore button").forEach((x) => x.setAttribute("aria-pressed", on && x === b));
+      card.querySelector(".rwhy").classList.toggle("hidden", !on);
+      card.classList.toggle("rated", on);
+    }
+    if (b.dataset.act === "tag") b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+    save(card);
+  });
+  $("#secs")?.addEventListener("change", (e) => { if (e.target.matches("input")) save(e.target.closest(".rsec")); });
+  $("#secs")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) e.target.blur(); });
+
+  if (!sections.length || !window.maplibregl) { $("#map")?.remove(); return; }
+  map = makeMap($("#map"), { center: loop.start, zoom: 9 });
+  cleanup.push(() => map.remove());
+  addRouteLayers(map, loop, route);
+  const pick = () => {
+    if (map.getSource("pick")) return;
+    map.addSource("pick", { type: "geojson", data: lineOf(map._dmLines?.pick) });
+    map.addLayer({ id: "pick-line", type: "line", source: "pick", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": COLORS.gold, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 11] } });
+  };
+  map.on("style.load", pick);
+  if (map.isStyleLoaded()) pick();
+  map.once("load", () => fitRoute(map, route.coords));
+  fitRoute(map, route.coords);
+}
+
+// "Your road ratings" row: how many are on this phone, and Share / Copy / Clear.
+function ratingsOptHtml(always = false) {
+  const n = ratingStore.all().length;
+  if (!n && !always) return "";
+  return `<div class="opt" id="ratingsOpt"><span>Road ratings<span class="hint" id="ratingsHint">${ratingsHint(n)}</span></span>
+    <span class="rbtns"><button class="btn" id="rShare" ${n ? "" : "disabled"}>Share</button><button class="btn" id="rCopy" ${n ? "" : "disabled"}>Copy</button><button class="linkbtn" id="rClear" ${n ? "" : "disabled"}>Clear</button></span></div>`;
+}
+const ratingsHint = (n) => (n ? `${n} saved on this phone. Share the file with Claude to add them to the taste model.` : "None yet. Ratings stay on this phone until you share them.");
+function refreshRatingsOpt() {
+  const n = ratingStore.all().length;
+  const hint = $("#ratingsHint"); if (hint) hint.textContent = ratingsHint(n);
+  for (const id of ["rShare", "rCopy", "rClear"]) { const b = $(`#${id}`); if (b) b.disabled = !n; }
+}
+function wireRatingsExport() {
+  if (!$("#ratingsOpt")) return;
+  const text = () => JSON.stringify(RT.exportDoc(ratingStore.all()), null, 1) + "\n";
+  const flash = (msg) => { const h = $("#ratingsHint"); if (h) { h.textContent = msg; setTimeout(refreshRatingsOpt, 4000); } };
+  $("#rShare").onclick = async () => {
+    const name = RT.exportName();
+    const file = new File([text()], name, { type: "application/json" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Drive Mode road ratings" }); return; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    const url = URL.createObjectURL(file);
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  $("#rCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(text()); flash("Copied. Paste it into a chat with Claude."); }
+    catch { flash("Couldn't copy here. Use Share instead."); }
+  };
+  // Two taps, like End: the ratings exist nowhere else until they're shared.
+  let t = null;
+  $("#rClear").onclick = (e) => {
+    const b = e.currentTarget;
+    if (b.dataset.armed) { ratingStore.set([]); delete b.dataset.armed; b.textContent = "Clear"; refreshRatingsOpt(); document.querySelectorAll(".rsec.rated").forEach((c) => { c.classList.remove("rated"); c.querySelector(".rwhy").classList.add("hidden"); c.querySelectorAll("[aria-pressed=true]").forEach((x) => x.setAttribute("aria-pressed", false)); }); return; }
+    b.dataset.armed = "1"; b.textContent = "Tap again to delete";
+    clearTimeout(t); t = setTimeout(() => { delete b.dataset.armed; b.textContent = "Clear"; }, 3000);
+  };
+}
+
 // ---------------------------------------------------------------- driving view
 const ARROW = (deg) => `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><g transform="rotate(${deg} 28 28)"><path d="M28 6 L44 24 H34 V48 H22 V24 H12 Z" fill="currentColor"/></g></svg>`;
 const FLAG = `<svg class="arrow" viewBox="0 0 56 56" aria-hidden="true"><path d="M16 50 V8 M16 10 H42 L36 18 L42 26 H16" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="round"/></svg>`;
@@ -653,6 +799,7 @@ async function renderDrive(loop, sim) {
         <button class="btn" id="voice">${settings.voice ? "Voice on" : "Voice off"}</button>
         <button class="btn hidden" id="recenter">Recenter</button>
         <button class="btn hidden" id="rejoinBtn">Route me back</button>
+        <button class="btn gold hidden" id="rateBtn">Rate the roads</button>
         <button class="btn primary" id="end">End</button>
       </div>
     </div>
@@ -688,13 +835,16 @@ async function renderDrive(loop, sim) {
     const b = e.currentTarget;
     if (b.classList.contains("confirm")) {
       if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
-      return swap(`#/loop/${dirPath(loop)}`); // replace the drive in history, so Back doesn't reopen it
+      // Drove some of it: straight on to rating the roads while they're fresh. Replace the drive in history, so Back doesn't reopen it.
+      const drove = !sim && !route.fallback && (nav.maxAlong ?? 0) >= RT.MIN_SECTION_M;
+      return swap(`#/${drove ? "rate" : "loop"}/${dirPath(loop)}`);
     }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
     clearTimeout(endTimer);
     endTimer = setTimeout(() => { b.classList.remove("confirm"); b.textContent = "End"; }, 3000);
   };
   cleanup.push(() => clearTimeout(endTimer));
+  $("#rateBtn").onclick = () => swap(`#/rate/${dirPath(loop)}`);
 
   // Tell the CSS how tall the HUD is so map attribution sits above it, not under the buttons.
   const hud = $(".hud"), driveEl = $(".drive");
@@ -819,6 +969,7 @@ async function renderDrive(loop, sim) {
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
       if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); }
+      if (!finished && !route.fallback) $("#rateBtn").classList.remove("hidden");
       if (!finished) { finished = true; speak(isStretch(loop) ? `End of the stretch. You're in ${loop.endName}.` : isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
       set("done", FLAG, isStretch(loop) ? "Stretch complete" : isLoop(loop) ? "Loop complete" : "Route complete",
         isStretch(loop) ? `In ${loop.endName}. Drive it back the other way?` : isLoop(loop) ? `Back in ${loop.startName}` : "You've arrived");
