@@ -772,7 +772,25 @@
      33.808
     ]
    ],
-   "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake."
+   "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake.",
+   "twisty": 3,
+   "loopMin": 52,
+   "loopMi": 29,
+   "roads": [
+    "W Main St",
+    "TX-91",
+    "Randell Dr",
+    "Randell Lake Rd",
+    "Eisenhower Rd",
+    "FM-84",
+    "FM-406",
+    "Spout Springs Rd"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T15:16:10+00:00",
+   "buildKey": "678480e3f468",
+   "approachMin": 55,
+   "warnings": []
   },
   {
    "id": "loop-red-river",
@@ -801,7 +819,25 @@
      33.8347
     ]
    ],
-   "blurb": "Hilly county roads in the wooded breaks above the Red River: CR 408, CR 471 and CR 435, back by Saint Jo."
+   "blurb": "Hilly county roads in the wooded breaks above the Red River: CR 408, CR 471 and CR 435, back by Saint Jo.",
+   "twisty": 3,
+   "loopMin": 141,
+   "loopMi": 90,
+   "roads": [
+    "E Broadway St",
+    "N Interstate 35",
+    "US-82 W",
+    "FM-1201",
+    "County Road 410",
+    "County Road 437",
+    "County Road 408",
+    "County Road 417"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T15:16:21+00:00",
+   "buildKey": "b6a47dc92d1a",
+   "approachMin": 62,
+   "warnings": []
   },
   {
    "id": "loop-kingston",
@@ -829,7 +865,27 @@
    "keepOutAndBack": [
     1
    ],
-   "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore."
+   "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore.",
+   "twisty": 1,
+   "loopMin": 79,
+   "loopMi": 46,
+   "roads": [
+    "US-70 E",
+    "OK-70A",
+    "McDuffee Rd",
+    "Polecat",
+    "Weesie St",
+    "Texoma Park Rd",
+    "Alberta Creek Rd",
+    "Morning Glory Way"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T15:16:24+00:00",
+   "buildKey": "10a285dd47c0",
+   "approachMin": 80,
+   "warnings": [
+    "drives ~2.1 km out and back (via #1), kept: you asked to keep it"
+   ]
   },
   {
    "id": "loop-isle-du-bois",
@@ -861,7 +917,27 @@
    "keepOutAndBack": [
     1
    ],
-   "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts."
+   "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts.",
+   "twisty": 3,
+   "loopMin": 89,
+   "loopMi": 54,
+   "roads": [
+    "W Main St",
+    "TX-387",
+    "US-377 S",
+    "FM-455",
+    "Isle du Bois State Park Rd",
+    "Marion Rd",
+    "Huling Rd",
+    "Lois Rd E"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T15:16:28+00:00",
+   "buildKey": "ba2e4d13018e",
+   "approachMin": 36,
+   "warnings": [
+    "drives ~2.9 km out and back (via #1), kept: you asked to keep it"
+   ]
   },
   {
    "id": "stretch-fm455",
@@ -981,7 +1057,25 @@
      33.5367
     ]
    ],
-   "blurb": "Hilly FM 922 into CR 343, a wooded, curvy county road through the Cross Timbers between Muenster and Forestburg."
+   "blurb": "Hilly FM 922 into CR 343, a wooded, curvy county road through the Cross Timbers between Muenster and Forestburg.",
+   "twisty": 4,
+   "loopMin": 25,
+   "loopMi": 12,
+   "roads": [
+    "FM-922",
+    "County Road 343",
+    "FM-1630"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-06T15:16:30+00:00",
+   "buildKey": "0aaf1e55b151",
+   "approachMin": 65,
+   "backMin": 24,
+   "approachEndMin": 75,
+   "qualifies": false,
+   "warnings": [
+    "not shown in the app: 65 min from home (needs 60 or less)"
+   ]
   }
  ]
 }
