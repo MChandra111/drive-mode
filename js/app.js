@@ -1,9 +1,10 @@
 // Drive Mode: curvy-road loop finder and on-the-road loop follower.
 import * as G from "./geo.js";
-import { LoopNavigator } from "./nav.js";
+import { LoopNavigator, pitPlace } from "./nav.js";
 import * as RT from "./ratings.js";
 import * as OFF from "./offline.js";
 import { fmtSize } from "./tiles.js";
+import * as PK from "./pick.js";
 
 // ---------------------------------------------------------------- config
 const STYLES = {
@@ -19,7 +20,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // ---------------------------------------------------------------- settings (localStorage can throw)
 const settings = (() => {
-  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false, tab: "loops" };
+  const defaults = { loopMax: 180, approachMax: 180, voice: true, theme: "auto", mapsApp: "apple", sort: "trip", hideDriven: false, tab: "loops", pickDark: false };
   let s = { ...defaults };
   try { s = { ...defaults, ...JSON.parse(localStorage.getItem("dm-settings") || "{}") }; } catch {}
   return new Proxy(s, {
@@ -57,6 +58,14 @@ const savedDrive = {
 const ratingStore = {
   all: () => store.get("dm-ratings", []),
   set: (list) => store.set("dm-ratings", list),
+};
+// Drives that ended without ratings, newest first: the list page asks "Rate the roads on …?" once.
+const unrated = {
+  all: () => store.get("dm-unrated", []),
+  add(l) { if (!RT.ratedSince(ratingStore.all(), { id: l.id, rev: l.rev, at: Date.now() }, isStretch(l))) store.set("dm-unrated", RT.addReminder(unrated.all(), { id: l.id, rev: l.rev })); },
+  clear: (l) => store.set("dm-unrated", RT.clearReminder(unrated.all(), l)),
+  dismiss: (d) => store.set("dm-unrated", RT.dismissReminder(unrated.all(), d)),
+  pick() { return RT.pickReminder(unrated.all(), ratingStore.all(), (id) => { const l = loops.find((x) => x.id === id); return l ? isStretch(l) : null; }); },
 };
 const fmtClock = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const fmtDay = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
@@ -196,6 +205,24 @@ function wireResume() {
   $("#resumeX").onclick = () => { savedDrive.clear(); $("#resume").remove(); };
 }
 
+// ---------------------------------------------------------------- "rate your last drive" banner
+// Shown on the list page for the newest drive that ended without ratings (not while a drive can be continued).
+const drovewhen = (ms) => { const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5); return days < 1 ? "today" : days < 2 ? "yesterday" : `on ${fmtDay(ms)}`; };
+function remindHtml() {
+  const d = !savedDrive.get() && unrated.pick();
+  const found = d && loops.find((x) => x.id === d.id);
+  const l = found && oriented(found, !!d.rev);
+  if (!l) return "";
+  return `<div class="resume remind" id="remind"><div class="txt"><b>Rate the roads on ${esc(l.name)}${isStretch(l) ? ` toward ${esc(l.endName)}` : ""}?</b><span>You drove it ${drovewhen(d.at)}. A tap or two per road helps pick better drives.</span></div>
+    <button class="btn gold" id="remindGo">Rate</button><button class="x" id="remindX" aria-label="Not now">×</button></div>`;
+}
+function wireRemind() {
+  const d = $("#remind") && unrated.pick();
+  if (!d) return;
+  $("#remindGo").onclick = () => go(`#/rate/${d.id}${d.rev ? "/rev" : ""}`);
+  $("#remindX").onclick = () => { unrated.dismiss(d); $("#remind").remove(); };
+}
+
 // ---------------------------------------------------------------- list view
 function sliderLabel(v, kind) {
   if (v >= 180) return kind === "loop" ? "any" : "any (up to ~3 h)";
@@ -207,7 +234,8 @@ function renderList() {
   app.innerHTML = `
   <div class="page">
     <div class="bar"><h1>Drive mode</h1></div>
-    ${resumeHtml()}
+    ${resumeHtml()}${remindHtml()}
+    ${pickHtml()}
     <div class="seg tabs" id="tab" role="tablist">
       <button data-v="loops" role="tab" aria-pressed="${settings.tab !== "stretches"}">Loops</button>
       <button data-v="stretches" role="tab" aria-pressed="${settings.tab === "stretches"}">Stretches</button>
@@ -298,6 +326,8 @@ function renderList() {
   });
   if (settings.sort === "near") locate(); else draw();
   wireResume();
+  wireRemind();
+  wirePick();
 
   $("#cards").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-act]");
@@ -333,6 +363,72 @@ function card(l, extra = "") {
       <button class="btn" data-act="maps" data-id="${l.id}">Open in Maps</button>
     </div>
   </article>`;
+}
+
+// ---------------------------------------------------------------- "What should I drive today?"
+const PICK_TIMES = [[60, "1 h"], [120, "2 h"], [180, "3 h"], [300, "Half day"]];
+function pickHtml() {
+  return `<section class="pick" id="pick">
+    <button class="btn gold big" id="pickGo">What should I drive today?</button>
+    <div class="pickbox hidden" id="pickBox">
+      <div class="pickhead"><b>How long have you got?</b><button class="x" id="pickX" aria-label="Close">×</button></div>
+      <p class="hint">There and back, plus the drive.</p>
+      <div class="seg tabs" id="pickTime">${PICK_TIMES.map(([v, t]) => `<button data-v="${v}" aria-pressed="false">${t}</button>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="pickDark" ${settings.pickDark ? "checked" : ""}> <span>Fine to drive after dark</span></label>
+      <div id="pickOut"></div>
+    </div>
+  </section>`;
+}
+
+function wirePick() {
+  const box = $("#pickBox"), out = $("#pickOut");
+  let budget = null, picks = [], i = 0;
+  const show = () => {
+    if (!budget) { out.innerHTML = ""; return; }
+    if (!picks.length) {
+      const now = new Date(), { set } = G.sunTimes(now, ...SUN_AT);
+      const msg = settings.pickDark ? "Nothing fits in that time. Try more time."
+        : !set || set < now || G.isDark(now, ...SUN_AT) ? "It's dark out. Tick “Fine to drive after dark” to see drives."
+        : `Sunset is at ${fmtClock(set)}, so nothing fits before dark. Try more time, or tick “Fine to drive after dark”.`;
+      out.innerHTML = `<div class="empty">${msg}</div>`;
+      return;
+    }
+    const p = picks[i], d = p.drive;
+    const loop = PK.tripPlan(d).rev ? oriented(d, true) : d;
+    out.innerHTML = `<article class="card pickcard">
+      <h2>${esc(d.name)}</h2>
+      <p class="why">${esc(PK.pickReason(p, { fmtClock, fmtDay }))}</p>
+      <p class="starts">${kind(d)} · ${G.fmtDuration(p.total)} in all${isStretch(d) ? ` · start at ${esc(loop.startName)}` : ` · starts in ${esc(d.startName)}`}</p>
+      <div class="actions">
+        <button class="btn primary" data-act="open" data-path="${dirPath(loop)}">Open</button>
+        <button class="btn" data-act="next" ${picks.length < 2 ? "disabled" : ""}>Another</button>
+      </div>
+      ${picks.length > 1 ? `<p class="count">Pick ${i + 1} of ${picks.length}</p>` : ""}
+    </article>`;
+  };
+  const rank = () => {
+    const last = {};
+    for (const d of loops) { const e = driveLog.lastDone(d.id); if (e) last[d.id] = e.at; }
+    picks = PK.rankPicks(loops, {
+      now: Date.now(), budgetMin: budget, lastDriven: last, allowDark: settings.pickDark,
+      sunset: (d) => { const { set } = G.sunTimes(new Date(), ...d.start); return set && set > new Date() ? set : null; },
+    });
+    i = 0; show();
+  };
+  $("#pickGo").addEventListener("click", () => { box.classList.toggle("hidden"); $("#pickGo").classList.toggle("hidden"); });
+  $("#pickX").addEventListener("click", () => { box.classList.add("hidden"); $("#pickGo").classList.remove("hidden"); });
+  $("#pickTime").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    budget = +b.dataset.v;
+    $("#pickTime").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    rank();
+  });
+  $("#pickDark").addEventListener("change", (e) => { settings.pickDark = e.target.checked; if (budget) rank(); });
+  out.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    if (b.dataset.act === "open") go(`#/loop/${b.dataset.path}`);
+    if (b.dataset.act === "next") { i = (i + 1) % picks.length; show(); }
+  });
 }
 
 async function openExactRoute(loop, btn) {
@@ -487,10 +583,19 @@ function driverNotes(loop, route) {
     const m = /uses ~([\d.]+) km of (toll road|highway)/.exec(w);
     if (m) notes.push(`Includes about ${mi(m[1] * 1000)} mi of ${m[2]}.`);
   }
-  notes.push(...fuelNotes(loop, route));
+  notes.push(...pitNotes(route), ...fuelNotes(loop, route));
   const sun = daylightNote(loop.start, (loop.approachMin ?? 0) + loop.loopMin, loop.approachMin != null ? "Leaving home now" : "Starting now");
   if (sun) notes.unshift(sun);
   return notes;
+}
+
+// Pit stops picked by the build: the last gas before a long stretch without any, and food about halfway.
+function pitNotes(route) {
+  const mile = (m) => `mile ${Math.max(1, Math.round(m / G.M_PER_MI))}`;
+  const off = (p) => (p.detourS >= 120 ? `, about ${Math.round(p.detourS / 60)} min off the route` : "");
+  return (route.pitStops || []).map((p) => p.kind === "gas"
+    ? `<b>Last gas for about ${Math.max(1, Math.round(p.gapM / G.M_PER_MI))} mi:</b> ${esc(pitPlace(p))} (${mile(p.atM)}${off(p)}).`
+    : `<b>Food about halfway:</b> ${esc(pitPlace(p))} (${mile(p.atM)}${off(p)}).`);
 }
 
 // Gas: only worth mentioning on longer loops, or when there's none close by.
@@ -508,7 +613,8 @@ function fuelNotes(loop, route) {
   const out = [];
   if (total >= 50 * G.M_PER_MI || gap >= 30 * G.M_PER_MI)
     out.push(`Gas along the way: ${stops.slice(0, 4).map((s) => `${esc(s.place)} (mile ${Math.round(s.atM / G.M_PER_MI)})`).join(", ")}${stops.length > 4 ? ", and more" : ""}.`);
-  if (gap >= 30 * G.M_PER_MI) out.push(`Longest stretch without gas: about ${mi(gap)} mi${after ? ` after ${esc(after)}` : " from the start"}.`);
+  const lastGas = (route.pitStops || []).some((p) => p.kind === "gas"); // already says it, with the station
+  if (gap >= 30 * G.M_PER_MI && !lastGas) out.push(`Longest stretch without gas: about ${mi(gap)} mi${after ? ` after ${esc(after)}` : " from the start"}.`);
   return out;
 }
 
@@ -632,6 +738,7 @@ async function renderRate(loop) {
       const tags = [...card.querySelectorAll(".rtags [aria-pressed=true]")].map((b) => b.dataset.tag);
       const r = RT.makeRating({ loop, section: s, score: +pressed.dataset.score, tags, why: card.querySelector("input").value, date: today, coords: RT.sectionCoords(route.coords, s.fromM, s.toM) });
       ratingStore.set(RT.upsert(ratingStore.all(), r));
+      unrated.clear(loop);
     }
     refreshRatingsOpt();
   };
@@ -829,6 +936,7 @@ async function renderDrive(loop, sim) {
       if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
       // Drove some of it: straight on to rating the roads while they're fresh. Replace the drive in history, so Back doesn't reopen it.
       const drove = !sim && !route.fallback && (nav.maxAlong ?? 0) >= RT.MIN_SECTION_M;
+      if (drove) unrated.add(loop); // in case the rating page gets skipped
       return swap(`#/${drove ? "rate" : "loop"}/${dirPath(loop)}`);
     }
     b.classList.add("confirm"); b.textContent = "Tap again to end";
@@ -960,7 +1068,7 @@ async function renderDrive(loop, sim) {
 
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
-      if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); }
+      if (!finished && !sim) { driveLog.add(loop.id, true); savedDrive.clear(); if (!route.fallback) unrated.add(loop); }
       if (!finished && !route.fallback) $("#rateBtn").classList.remove("hidden");
       if (!finished) { finished = true; speak(isStretch(loop) ? `End of the stretch. You're in ${loop.endName}.` : isLoop(loop) ? `Loop complete. You're back in ${loop.startName.replace(/, [A-Z]{2}$/, "")}.` : "Route complete. You've arrived."); }
       set("done", FLAG, isStretch(loop) ? "Stretch complete" : isLoop(loop) ? "Loop complete" : "Route complete",

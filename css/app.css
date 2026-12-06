@@ -185,6 +185,7 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .resume .txt span { font-size: .85rem; color: var(--muted); }
 .resume .btn { flex: none; padding: 0 14px; }
 .resume .x { flex: none; width: 40px; height: var(--tap); border: 0; background: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; touch-action: manipulation; }
+.resume.remind { border-color: var(--gold); }
 
 /* ---------- sort + filters ---------- */
 .sortrow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-weight: 600; }
@@ -244,3 +245,15 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .rbtns .btn { flex: none; min-height: 44px; padding: 0 14px; }
 .linkbtn:disabled { opacity: .4; cursor: default; }
 .rexport { margin-top: 18px; }
+
+/* ---------- "What should I drive today?" ---------- */
+.pick { margin: 8px 0 4px; }
+.pick > .btn { width: 100%; }
+.pickbox { background: var(--paper); border: 1px solid var(--accent); border-radius: var(--r); padding: 10px 12px 12px; display: grid; gap: 4px; }
+.pickhead { display: flex; align-items: center; justify-content: space-between; }
+.pickhead .x { width: 40px; height: var(--tap); border: 0; background: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; touch-action: manipulation; }
+.pickbox .hint { margin: 0; color: var(--muted); font-size: .9rem; }
+.pickbox .seg.tabs { margin: 6px 0 4px; }
+.pickcard { border-left-color: var(--gold); margin-top: 6px; }
+.pickcard .why { margin: 0; font-weight: 600; line-height: 1.35; }
+.pickcard .count { margin: 0; font-size: .85rem; }
