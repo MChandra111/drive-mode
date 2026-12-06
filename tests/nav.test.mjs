@@ -164,3 +164,15 @@ test("restore picks a drive back up where it left off", () => {
   nav.restore({}); // nothing saved -> fresh start
   assert.equal(nav.along, null);
 });
+
+test("limitAt finds the posted limit for a spot on the route", () => {
+  const L = [[0, 1000, 35], [1000, 5000, 65], [5200, 6000, 45]];
+  assert.equal(G.limitAt(L, 0), 35);
+  assert.equal(G.limitAt(L, 999), 35);
+  assert.equal(G.limitAt(L, 3000), 65);
+  assert.equal(G.limitAt(L, 5100), null); // gap: unknown
+  assert.equal(G.limitAt(L, 5999), 45);
+  assert.equal(G.limitAt(L, 7000), null);
+  assert.equal(G.limitAt(undefined, 10), null);
+  assert.equal(G.limitAt(L, null), null);
+});

@@ -347,7 +347,7 @@ def route(points, key, *, route_type, avoid=(), instructions=True, extra=None, s
     params += [("avoid", a) for a in avoid]
     if instructions:
         params += [("instructionsType", "text"), ("language", "en-US")]
-    params += [("sectionType", "toll"), ("sectionType", "motorway"), ("sectionType", "urban")]
+    params += [("sectionType", "toll"), ("sectionType", "motorway"), ("sectionType", "urban"), ("sectionType", "speedLimit")]
     params += list((extra or {}).items())
     url = API.format(locs=urllib.parse.quote(locs, safe=":,")) + "?" + urllib.parse.urlencode(params)
     body = {"supportingPoints": [{"latitude": lat, "longitude": lng} for lng, lat in supporting]} if supporting else None
@@ -425,6 +425,26 @@ def parse_route(r):
         instr.append(item)
     s = r["summary"]
     return coords, instr, s["lengthInMeters"], s["travelTimeInSeconds"], r.get("sections", [])
+
+
+def speed_limits(sections, coords):
+    """Posted limits along the route as [[startM, endM, mph], ...], neighbours with the same limit merged.
+    US limits are posted in 5 mph steps, so TomTom's km/h (105 = 65 mph) rounds cleanly."""
+    from itertools import accumulate
+    cum = [0.0, *accumulate(haversine(a, b) for a, b in zip(coords, coords[1:]))]
+    out = []
+    for s in sorted((s for s in sections if s.get("sectionType") == "SPEED_LIMIT" and s.get("maxSpeedLimitInKmh")),
+                    key=lambda s: s.get("startPointIndex", 0)):
+        i, j = s.get("startPointIndex", 0), min(s.get("endPointIndex", 0), len(cum) - 1)
+        if j <= i:
+            continue
+        mph = int(round(s["maxSpeedLimitInKmh"] / 1.609344 / 5) * 5)
+        a, b = round(cum[min(i, j)]), round(cum[j])
+        if out and out[-1][2] == mph and a - out[-1][1] < 30:
+            out[-1][1] = b
+        else:
+            out.append([a, b, mph])
+    return out
 
 
 def section_warnings(sections, coords):
@@ -587,6 +607,9 @@ def build_one(loop, key, home, extra, fetch=http_fetch, log=print):
     if fuel is not None:
         route_doc["fuel"] = fuel
     loop["twisty"] = twisty_score(coords, sections)
+    limits = speed_limits(sections, coords)
+    if limits:
+        route_doc["limits"] = limits
 
     loop["loopMin"] = round(time_s / 60)
     loop["loopMi"] = round(length_m / 1609.344)

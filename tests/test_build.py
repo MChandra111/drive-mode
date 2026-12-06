@@ -119,7 +119,7 @@ class WaypointLoopTests(unittest.TestCase):
         loop = {"id": "t", "start": list(START), "via": [[-97.06, 34.49]], "approachMin": 0, "loopMin": 0, "loopMi": 0}
         rd, warn = B.build_one(loop, "KEY", home=[-96.80, 32.78], extra={"windingness": "high"}, fetch=fetch)
         url = calls[0][0]
-        for part in ("routeType=thrilling", "avoid=tollRoads", "avoid=motorways", "traffic=false",
+        for part in ("routeType=thrilling", "avoid=tollRoads", "avoid=motorways", "traffic=false", "sectionType=speedLimit",
                      "instructionsType=text", "windingness=high", "34.500000,-97.120000:34.490000,-97.060000:34.500000,-97.120000"):
             self.assertIn(part, url)
         self.assertNotIn("alreadyUsedRoads", url)
@@ -183,6 +183,19 @@ class WaypointLoopTests(unittest.TestCase):
         # The same wiggles inside a town don't count.
         town = [{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 999}]
         self.assertLessEqual(B.twisty_score(wiggle + straight, town), 2)
+
+    def test_speed_limits_in_mph_merged_by_stretch(self):
+        coords = path([(5000, 0, 50)])  # 100 m between points
+        secs = [{"sectionType": "SPEED_LIMIT", "startPointIndex": 0, "endPointIndex": 10, "maxSpeedLimitInKmh": 56},
+                {"sectionType": "SPEED_LIMIT", "startPointIndex": 10, "endPointIndex": 30, "maxSpeedLimitInKmh": 105},
+                {"sectionType": "SPEED_LIMIT", "startPointIndex": 30, "endPointIndex": 50, "maxSpeedLimitInKmh": 105},
+                {"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 5}]
+        lim = B.speed_limits(secs, coords)
+        self.assertEqual([l[2] for l in lim], [35, 65])
+        self.assertAlmostEqual(lim[0][1], 1000, delta=20)
+        self.assertAlmostEqual(lim[1][0], 1000, delta=20)
+        self.assertAlmostEqual(lim[1][1], 5000, delta=20)
+        self.assertEqual(B.speed_limits([], coords), [])
 
     def test_section_warnings(self):
         coords = path([(5000, 0, 50)])
