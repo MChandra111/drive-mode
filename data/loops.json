@@ -750,6 +750,120 @@
    "twisty": 4
   },
   {
+   "id": "loop-eisenhower",
+   "order": 19,
+   "name": "Eisenhower Park & Cooks Corner",
+   "startName": "Denison",
+   "start": [
+    -96.5367,
+    33.7557
+   ],
+   "via": [
+    [
+     -96.5748,
+     33.7963
+    ],
+    [
+     -96.6095,
+     33.8134
+    ],
+    [
+     -96.7209,
+     33.808
+    ]
+   ],
+   "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake."
+  },
+  {
+   "id": "loop-red-river",
+   "order": 20,
+   "name": "Red River Breaks (CR 408 & CR 435)",
+   "startName": "Gainesville",
+   "start": [
+    -97.1333,
+    33.626
+   ],
+   "via": [
+    [
+     -97.2674,
+     33.8505
+    ],
+    [
+     -97.304,
+     33.8498
+    ],
+    [
+     -97.3781,
+     33.7979
+    ],
+    [
+     -97.4689,
+     33.8347
+    ]
+   ],
+   "blurb": "Hilly county roads in the wooded breaks above the Red River: CR 408, CR 471 and CR 435, back by Saint Jo."
+  },
+  {
+   "id": "loop-kingston",
+   "order": 21,
+   "name": "Texoma Park Rd & Shay Cut-Off (OK)",
+   "startName": "Kingston, OK",
+   "start": [
+    -96.7197,
+    33.9987
+   ],
+   "via": [
+    [
+     -96.6155,
+     33.9548
+    ],
+    [
+     -96.7654,
+     33.8999
+    ],
+    [
+     -96.8133,
+     33.9403
+    ]
+   ],
+   "keepOutAndBack": [
+    1
+   ],
+   "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore."
+  },
+  {
+   "id": "loop-isle-du-bois",
+   "order": 22,
+   "name": "Isle du Bois & Ray Roberts North",
+   "startName": "Pilot Point",
+   "start": [
+    -96.9606,
+    33.3965
+   ],
+   "via": [
+    [
+     -97.0172,
+     33.3793
+    ],
+    [
+     -97.0507,
+     33.4231
+    ],
+    [
+     -97.0711,
+     33.4768
+    ],
+    [
+     -97.0889,
+     33.4952
+    ]
+   ],
+   "keepOutAndBack": [
+    1
+   ],
+   "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts."
+  },
+  {
    "id": "stretch-fm455",
    "kind": "stretch",
    "isLoop": false,
@@ -840,6 +954,34 @@
    "approachEndMin": 64,
    "qualifies": true,
    "warnings": []
+  },
+  {
+   "id": "stretch-cr343",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 103,
+   "name": "CR 343 through the Cross Timbers",
+   "startName": "FM 922 & FM 373",
+   "endName": "FM 1630",
+   "start": [
+    -97.3825,
+    33.5051
+   ],
+   "end": [
+    -97.4647,
+    33.5696
+   ],
+   "via": [
+    [
+     -97.419,
+     33.498
+    ],
+    [
+     -97.4677,
+     33.5367
+    ]
+   ],
+   "blurb": "Hilly FM 922 into CR 343, a wooded, curvy county road through the Cross Timbers between Muenster and Forestburg."
   }
  ]
 }
