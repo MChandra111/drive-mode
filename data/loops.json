@@ -3,95 +3,6 @@
  "note": "Coordinates are [lng, lat]. Edit start/via here, then run scripts/build_loops.py.",
  "loops": [
   {
-   "id": "loop-rr-dam",
-   "order": 2,
-   "name": "Ray Roberts Dam Quickie",
-   "startName": "Pilot Point",
-   "start": [
-    -96.9606,
-    33.3965
-   ],
-   "via": [
-    [
-     -97.1739,
-     33.3632
-    ],
-    [
-     -96.9861,
-     33.3043
-    ]
-   ],
-   "approachMin": 37,
-   "loopMin": 56,
-   "loopMi": 38,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "W Main St",
-    "TX-387",
-    "US-377 S",
-    "FM-455",
-    "I-35 Bus S",
-    "W Willow St",
-    "FM-2164",
-    "Gribble Springs Rd"
-   ],
-   "builtAt": "2026-12-06T04:49:36+00:00",
-   "buildKey": "b6bf7e007728",
-   "warnings": [],
-   "twisty": 1,
-   "stops": [
-    "Ray Roberts Lake State Park",
-    "Ray Roberts Lake"
-   ]
-  },
-  {
-   "id": "loop-argyle",
-   "order": 3,
-   "name": "Argyle & Copper Canyon Horse Country",
-   "startName": "Argyle",
-   "start": [
-    -97.1834,
-    33.1212
-   ],
-   "via": [
-    [
-     -97.0967,
-     33.0951
-    ],
-    [
-     -97.1106,
-     33.0651
-    ],
-    [
-     -97.1489,
-     33.0735
-    ]
-   ],
-   "approachMin": 47,
-   "loopMin": 42,
-   "loopMi": 20,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "US-377 N",
-    "Country Club Rd",
-    "David Fort Rd",
-    "FM-1830",
-    "E Hickory Hill Rd",
-    "Post Oak Rd",
-    "Summit Dr",
-    "Knollridge Dr"
-   ],
-   "builtAt": "2026-12-06T04:49:38+00:00",
-   "buildKey": "f76958b208a5",
-   "warnings": [],
-   "twisty": 4,
-   "stops": [
-    "Country Club Lake"
-   ]
-  },
-  {
    "id": "loop-celina-weston",
    "order": 4,
    "name": "Celina–Weston Farm Roads",
@@ -227,53 +138,6 @@
    ]
   },
   {
-   "id": "loop-lavon",
-   "order": 7,
-   "name": "Lake Lavon Loop",
-   "startName": "Lucas",
-   "start": [
-    -96.5763,
-    33.0843
-   ],
-   "via": [
-    [
-     -96.4342,
-     33.0276
-    ],
-    [
-     -96.3597,
-     33.1632
-    ],
-    [
-     -96.498,
-     33.1801
-    ]
-   ],
-   "approachMin": 23,
-   "loopMin": 63,
-   "loopMi": 44,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "FM-2514",
-    "FM-3412",
-    "TX-78",
-    "Lake Rd",
-    "Moore Ln",
-    "Bois D Arc",
-    "Elevon Pkwy",
-    "County Road 543"
-   ],
-   "builtAt": "2026-12-06T04:50:33+00:00",
-   "buildKey": "8953368ec971",
-   "warnings": [],
-   "twisty": 1,
-   "stops": [
-    "Lago Grande",
-    "Lavon Lake"
-   ]
-  },
-  {
    "id": "loop-preston",
    "order": 8,
    "name": "Preston Peninsula & Eisenhower Park",
@@ -284,8 +148,8 @@
    ],
    "via": [
     [
-     -96.6086,
-     33.8125
+     -96.6186,
+     33.826
     ],
     [
      -96.6353,
@@ -322,6 +186,9 @@
     "Lighthouse Marina",
     "Lake Texoma",
     "Highport Marina"
+   ],
+   "keepOutAndBack": [
+    1
    ]
   },
   {
@@ -429,58 +296,6 @@
    ]
   },
   {
-   "id": "loop-bridgeport",
-   "order": 11,
-   "name": "Decatur, Chico & Lake Bridgeport",
-   "startName": "Decatur",
-   "start": [
-    -97.5861,
-    33.2343
-   ],
-   "via": [
-    [
-     -97.695,
-     33.3576
-    ],
-    [
-     -97.7964,
-     33.2948
-    ],
-    [
-     -97.8764,
-     33.1679
-    ],
-    [
-     -97.7548,
-     33.2101
-    ]
-   ],
-   "approachMin": 62,
-   "loopMin": 87,
-   "loopMi": 63,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "US-380 Bus W",
-    "US-287 Bus N",
-    "Private Road 2201",
-    "County Road 2195",
-    "US-81 N",
-    "FM-1655",
-    "FM-1810",
-    "TX-101"
-   ],
-   "builtAt": "2026-12-06T04:50:45+00:00",
-   "buildKey": "cb05b8eab3df",
-   "warnings": [],
-   "twisty": 1,
-   "stops": [
-    "Lyndon B. Johnson National Grassland",
-    "a marina",
-    "Lake Bridgeport"
-   ]
-  },
-  {
    "id": "loop-paluxy",
    "order": 12,
    "name": "Paluxy & Glen Rose Loop",
@@ -493,6 +308,14 @@
     [
      -97.9056,
      32.2654
+    ],
+    [
+     -97.9132,
+     32.2264
+    ],
+    [
+     -97.8887,
+     32.1927
     ],
     [
      -97.7553,
@@ -634,8 +457,12 @@
    ],
    "via": [
     [
-     -94.7505,
-     34.1695
+     -94.7243,
+     34.1151
+    ],
+    [
+     -94.6916,
+     34.1277
     ],
     [
      -94.6427,
@@ -725,50 +552,29 @@
   {
    "id": "loop-texoma",
    "order": 17,
-   "name": "Lake Texoma Loop",
-   "startName": "Whitesboro",
+   "name": "Lake Texoma: Denison Dam & Burns Run",
+   "startName": "Denison",
    "start": [
-    -96.9064,
-    33.6565
+    -96.5367,
+    33.7557
    ],
    "via": [
     [
-     -96.8578,
-     33.7976
+     -96.5639,
+     33.8389
     ],
     [
-     -96.7192,
-     33.9987
+     -96.5862,
+     33.8422
     ],
     [
-     -96.6692,
-     33.759
+     -96.51,
+     33.8534
     ]
    ],
-   "approachMin": 55,
-   "loopMin": 116,
-   "loopMi": 94,
-   "blurb": "",
-   "routeBuilt": true,
-   "roads": [
-    "TX-56",
-    "FM-901",
-    "US-377 N",
-    "Stewart Rd",
-    "OK-32",
-    "US-70 W",
-    "N Main St",
-    "NE 1st St"
-   ],
-   "builtAt": "2026-12-06T04:52:19+00:00",
-   "buildKey": "3e35679c83fc",
-   "warnings": [],
-   "twisty": 1,
-   "stops": [
-    "Juniper Point Public Use Area",
-    "Lake Texoma",
-    "Johnson Creek Public Use Area",
-    "Eisenhower State Park"
+   "blurb": "Over Denison Dam, wooded Red River City Rd below it, then Boat Club Rd and curvy West Burns Run down to the lake and back. Home on US 69/75.",
+   "keepOutAndBack": [
+    2
    ]
   },
   {
