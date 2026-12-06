@@ -499,7 +499,7 @@ async function renderDrive(loop, sim) {
   ro.observe(hud);
   cleanup.push(() => ro.disconnect());
   $("#voice").onclick = (e) => { settings.voice = !settings.voice; e.currentTarget.textContent = settings.voice ? "Voice on" : "Voice off"; if (!settings.voice) speechSynthesis?.cancel(); };
-  $("#recenter").onclick = (e) => { follow = true; e.currentTarget.classList.add("hidden"); if (lastFix) camera(lastFix.pos, lastHeading, lastFix.speed); };
+  $("#recenter").onclick = (e) => { follow = true; e.currentTarget.classList.add("hidden"); if (glide.shown) flyTo(glide.shown); };
 
   // Screen wake lock (re-acquired when the page becomes visible again).
   let lock = null;
@@ -508,11 +508,59 @@ async function renderDrive(loop, sim) {
   document.addEventListener("visibilitychange", onVis);
   cleanup.push(() => { document.removeEventListener("visibilitychange", onVis); lock?.release?.().catch(() => {}); speechSynthesis?.cancel?.(); });
 
-  function camera(pos, heading, speed) {
+  // ---- Smooth following. GPS gives about one fix a second; instead of jumping the arrow there,
+  // glide it (and the camera with it) from where it's drawn now to the new fix, every animation frame.
+  // On the loop it slides along the route itself, so it follows curves instead of cutting corners.
+  const zoomFor = (speed) => (speed == null ? 15 : speed > 22 ? 13.6 : speed > 12 ? 14.4 : 15.2);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const turn = (a, b) => ((b - a + 540) % 360) - 180; // shortest signed turn a -> b
+  const glide = { from: null, to: null, shown: null, t0: 0, dur: 1000, lastAt: 0, raf: 0, flyUntil: 0, doneAt: 0, drawDone: false };
+  const view = (st) => ({ center: st.pos, bearing: st.heading, zoom: st.zoom, pitch: 50, padding: { top: map.getContainer().clientHeight * 0.38 } });
+  function flyTo(st) { // big moves (first fix, recenter, GPS jump): one eased camera move, then resume gliding
     if (!map || !follow) return;
-    const z = speed == null ? 15 : speed > 22 ? 13.6 : speed > 12 ? 14.4 : 15.2;
-    map.easeTo({ center: pos, bearing: heading, pitch: 50, zoom: z, padding: { top: map.getContainer().clientHeight * 0.38 }, duration: sim ? 900 : 950, easing: (t) => t });
+    glide.flyUntil = performance.now() + 900;
+    map.easeTo({ ...view(st), duration: 900 });
   }
+  function glideTo(target) {
+    const now = performance.now();
+    const gap = glide.lastAt ? now - glide.lastAt : 1000;
+    glide.lastAt = now;
+    const jump = !glide.shown || G.haversine(glide.shown.pos, target.pos) > 400 || gap > 5000;
+    if (jump) {
+      glide.from = glide.to = glide.shown = target;
+      me.setLngLat(target.pos).setRotation(target.heading);
+      flyTo(target);
+      return;
+    }
+    glide.from = glide.shown;
+    glide.to = target;
+    glide.t0 = now;
+    glide.dur = Math.min(1600, Math.max(300, gap)); // match the real fix rate, so it never stalls or races
+    if (!glide.raf) glide.raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    const { from, to } = glide;
+    const k = Math.min(1, (now - glide.t0) / glide.dur);
+    let pos;
+    const ahead = from.along != null && to.along != null ? to.along - from.along : null;
+    if (ahead != null && ahead >= 0 && ahead < 3000) pos = G.pointAt(nav.coords, nav.cum, lerp(from.along, to.along, k));
+    else pos = [lerp(from.pos[0], to.pos[0], k), lerp(from.pos[1], to.pos[1], k)];
+    const st = {
+      pos, along: ahead != null ? lerp(from.along, to.along, k) : to.along,
+      heading: (from.heading + turn(from.heading, to.heading) * k + 360) % 360,
+      zoom: lerp(from.zoom, to.zoom, k),
+    };
+    glide.shown = st;
+    me.setLngLat(st.pos).setRotation(st.heading);
+    if (follow && now > glide.flyUntil) map.jumpTo(view(st));
+    // Keep the grey "driven" line's tip on the arrow, ~10 times a second (cheap enough on a phone).
+    if (glide.drawDone && st.along != null && now - glide.doneAt > 100) {
+      glide.doneAt = now;
+      setLine(map, "done", nav.coords.slice(0, nav._segIndexAt(st.along) + 1).concat([st.pos]));
+    }
+    glide.raf = k < 1 ? requestAnimationFrame(frame) : 0;
+  }
+  cleanup.push(() => cancelAnimationFrame(glide.raf));
 
   function onFix(fix) {
     const s = nav.update(fix);
@@ -527,9 +575,11 @@ async function renderDrive(loop, sim) {
     lastHeading = heading;
     lastFix = { pos, speed: fix.speed };
 
-    if (me && map) { me.setLngLat(pos).setRotation(heading); if (!meShown) { me.addTo(map); meShown = true; } }
-    camera(pos, heading, fix.speed);
-    if (map && s.locked && s.onLine) setLine(map, "done", nav.coords.slice(0, nav._segIndexAt(s.along) + 1).concat([s.snapped || pos]));
+    if (me && map) {
+      if (!meShown) { me.addTo(map); meShown = true; }
+      glide.drawDone = s.locked && s.onLine;
+      glideTo({ pos, heading, zoom: zoomFor(fix.speed), along: s.onLine && pos === s.snapped ? s.along : null });
+    }
     if (map) setLine(map, "rejoin", s.offRoute && s.rejoin ? [raw, s.rejoin.point] : []);
 
     $("#sLeft").textContent = G.fmtMiles(s.remaining);
