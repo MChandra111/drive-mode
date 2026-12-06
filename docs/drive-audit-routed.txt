@@ -1,0 +1,31 @@
+loop-texoma|Cooks Corner Road|26
+loop-texoma|Shay Cut-Off Road|12
+loop-texoma|E2196 Road|15
+loop-argyle|Cross Timbers Road (FM 1171)|13
+loop-bridgeport|County Road 4127|20
+loop-bridgeport|County Road 3141|26
+loop-thurber|South FM 4|21
+loop-thurber|South 9th Avenue (FM 4)|25
+loop-thurber|North Lakeview Drive|35
+loop-lavon|County Road 317 (CR 317)|11
+loop-lavon|County Road 494|26
+loop-palo-pinto|South 9th Avenue (FM 4)|26
+loop-palo-pinto|Farm-to-Market Road 52 (FM 52)|26
+loop-palo-pinto|FM 3027|18
+loop-cross-timbers|County Road 343 (CR 343)|32
+loop-cross-timbers|South Farm-to-Market Road 372 (FM 372)|21
+loop-rr-dam|Isle du Bois State Park Road|17
+loop-rr-north|County Road 223 (CR 223)|25
+loop-rr-north|Northshore Drive|15
+loop-rr-north|Isle du Bois State Park Road|17
+loop-beavers-bend|OK 259A|9
+loop-beavers-bend|secondary|44
+loop-ray-roberts|Isle du Bois State Park Road|17
+loop-paluxy|FM 51|8
+loop-paluxy|Texas Drive (CR 301)|14
+loop-preston|Park Road 20 (PR 20)|2
+loop-preston|Preston Road|13
+loop-preston|West Burns Run|25
+loop-celina-weston|Weston Road (FM 543)|7
+loop-glenrose-short|Texas Drive (CR 301)|8
+loop-talimena|US 259|16
