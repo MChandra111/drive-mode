@@ -231,6 +231,17 @@ class Scoring(unittest.TestCase):
         self.assertEqual(D.rank_score(dict(base, townJunctions=5)), D.rank_score(base))
         self.assertAlmostEqual(D.rank_score(dict(base, townJunctions=60)), D.rank_score(base) / 4, delta=0.01)
 
+    def test_built_up_land_nearby_ranks_a_leafy_town_street_below_a_park_road(self):
+        # Heron Dr at Lake Worth: as wooded and curvy as Park Road 20, few junctions (the lake),
+        # but a fifth to a third of the land within 3 km is built up.
+        park = {"miles": 1.5, "degPerMi": 350.0, "longestRunMi": 1.3, "wooded": 1.0, "hillsFtPerMi": 200.0,
+                "townJunctions": 12.0, "builtUp": 0.03}
+        self.assertEqual(D.rank_score(park), D.rank_score(dict(park, builtUp=None)))
+        self.assertEqual(D.rank_score(park), D.rank_score(dict(park, builtUp=D.BUILT_FREE)))
+        self.assertAlmostEqual(D.rank_score(dict(park, builtUp=D.BUILT_FREE + 2 * D.BUILT_HALF)),
+                               D.rank_score(park) / 4, delta=0.01)
+        self.assertLess(D.rank_score(dict(park, townJunctions=3.0, builtUp=0.3)), D.rank_score(park) / 4)
+
     def test_town_density_counts_junctions_nearby(self):
         # A grid of roads every 500 m (a town) next to a lone road far away.
         ways, k = [], 1000
@@ -339,6 +350,32 @@ class TreeCoverTests(unittest.TestCase):
             again.prefetch(road)
             D.tree_cover_share(road, again)
             self.assertEqual(log, [])  # index and tiles came from the disk cache
+
+    def test_built_up_share_leaves_out_water(self):
+        # West half a lake (80); east half town (50) in the north rows, cropland (40) in the south.
+        blob = cog(lambda c, r: 80 if c < 128 else (50 if r < 128 else 40))
+        with tempfile.TemporaryDirectory() as d:
+            tc = D.TreeCover(fetch=ranged(blob, []), cache=d)
+            mid = (-97.13 + 128e-4, 33.51 - 128e-4)
+            self.assertAlmostEqual(tc.built_share(*mid), 0.5, delta=0.05)  # not 0.25: the lake isn't land
+            self.assertEqual(tc.built_share(-97.13 + 200e-4, 33.51 - 30e-4, radius_m=200), 1.0)
+            self.assertEqual(tc.built_share(-97.13 + 200e-4, 33.51 - 220e-4, radius_m=200), 0.0)
+            self.assertIsNone(tc.built_share(-97.13 + 30e-4, 33.51 - 30e-4, radius_m=200))  # all water
+            road = [[-97.13 + x * 1e-4, 33.51 - 30e-4] for x in range(140, 250, 10)]
+            sec = D.score_section({"coords": road, "nodes": []}, trees=tc)
+            self.assertGreater(sec["builtUp"], 0.5)
+
+    def test_built_up_cells_are_read_once(self):
+        blob, log = cog(lambda c, r: 50), []
+        with tempfile.TemporaryDirectory() as d:
+            tc = D.TreeCover(fetch=ranged(blob, log), cache=d, log=lambda *a: None)
+            pts = [[-97.13 + 128e-4, 33.51 - 128e-4]]
+            tc.prefetch_around(pts, radius_m=1000)
+            self.assertEqual(len([r for _, r in log if r[0] > 0]), 4)  # the window reaches all 4 tiles
+            tc.built_share(*pts[0], radius_m=1000)
+            n = len(tc.cells)
+            tc.built_share(pts[0][0] + 1e-4, pts[0][1], radius_m=1000)
+            self.assertLessEqual(len(tc.cells), n + 20)  # neighbouring windows reuse cells
 
     def test_no_data_is_ignored(self):
         blob = cog(lambda c, r: 0 if c < 128 else 10)
