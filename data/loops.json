@@ -1124,6 +1124,51 @@
     "Eisenhower Brithplace State Historic Site"
    ],
    "approachKey": 2
+  },
+  {
+   "id": "stretch-fm5",
+   "kind": "stretch",
+   "isLoop": false,
+   "order": 104,
+   "name": "FM 5 through Annetta",
+   "startName": "Willow Park",
+   "endName": "Aledo",
+   "start": [
+    -97.6739,
+    32.7467
+   ],
+   "end": [
+    -97.6025,
+    32.6957
+   ],
+   "via": [
+    [
+     -97.6684,
+     32.73
+    ],
+    [
+     -97.6764,
+     32.715
+    ],
+    [
+     -97.6809,
+     32.688
+    ],
+    [
+     -97.6753,
+     32.677
+    ],
+    [
+     -97.66,
+     32.6684
+    ],
+    [
+     -97.62,
+     32.674
+    ]
+   ],
+   "blurb": "FM 5 winds south from I-20 at Willow Park through Annetta North, Annetta and Annetta South to Aledo; local riders call it the best curves close to Fort Worth.",
+   "routeBuilt": false
   }
  ]
 }
