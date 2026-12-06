@@ -452,6 +452,16 @@ class JogTests(unittest.TestCase):
         tip = B.point_along(coords, spurs[0]["tipM"])
         self.assertAlmostEqual((tip[1] - START[1]) / DLAT, 3000, delta=150)
 
+    def test_two_separate_reused_roads_stay_separate(self):
+        # East 1 km on a road, away north and round to 5 km along it, east 1 km more, back west over that
+        # 1 km, away south and round, then back west over the first 1 km. Two out-and-backs 4 km apart.
+        coords = path([(1000, 0, 10), (0, 3000, 30), (4000, 0, 40), (0, -3000, 30), (1000, 0, 10),
+                       (0, 300, 3), (0, -300, 3), (-1000, 0, 10), (0, -3000, 30), (-4000, 0, 40),
+                       (0, 3000, 30), (-1000, 0, 10)])
+        spurs = B.find_spurs(coords, (), near_m=35.0, min_gap_m=200.0, min_len_m=50.0)
+        self.assertGreaterEqual(len(spurs), 2)
+        self.assertTrue(all(s["lengthM"] < 2000 for s in spurs))
+
     def test_lollipop_tip_is_its_loop(self):
         # Out 6 km east, round a 1 km square, back the same 6 km: the far end is the square, not mid-road.
         coords = path([(6000, 0, 60), (500, 0, 5), (0, 500, 5), (-500, 0, 5), (0, -500, 5), (-6000, 0, 60)])
