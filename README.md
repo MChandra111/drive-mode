@@ -1,0 +1,92 @@
+# Drive Mode
+
+Curvy-road **loops** around North Texas and Oklahoma that start and end in the same town, plus a map you can follow on the road: your position on the loop, spoken turns, "off the loop" warnings with a way back, and an offline map.
+
+Plain HTML/JS, no build step. Map display: [MapLibre GL JS](https://maplibre.org) + [OpenFreeMap](https://openfreemap.org) tiles (no API key in the app). Route data is built ahead of time with TomTom Routing by a Python script.
+
+```
+index.html, css/, js/          the app (js/geo.js + js/nav.js are pure logic, tested)
+data/loops.json                the loops: start, via points, times, blurb
+data/routes/<id>.json          built routes: road geometry + turn list (made by the script)
+scripts/build_loops.py         GPX import + TomTom -> data/routes, updates loops.json
+gpx-inbox/                     drop .gpx files here; they become loops on the next push
+data/gpx/                      imported GPX files
+.github/workflows/             builds routes and deploys Pages on every push
+sw.js, manifest.webmanifest    offline + "Add to Home Screen"
+tests/                         node --test tests/*.mjs   and   python3 -m unittest discover tests
+```
+
+## 1. Put it on GitHub (Terminal, so every folder comes along)
+
+Drag-and-drop on github.com tends to drop folders (and always skips the hidden `.github` folder), so push with git. In Terminal:
+
+```bash
+cd ~/Downloads && unzip -o drive-mode.zip && cd drive-mode
+git init -b main
+git add . && git commit -m "Drive Mode"
+git remote add origin https://github.com/<you>/drive-mode.git
+git push -f origin main        # -f replaces whatever is in the repo now
+```
+If git asks you to sign in, the easiest route is `brew install gh && gh auth login`, then run the push again.
+
+## 2. Turn on Pages and the automatic route builder
+
+1. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Repo **Settings → Secrets and variables → Actions → New repository secret**:
+   - `TOMTOM_KEY` = your TomTom key (required for routes)
+   - `DRIVE_MODE_HOME` = `-96.7678,33.1526` (optional: times the drive from home to each start; secrets stay private even though the repo is public)
+3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 18 loops (~40 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
+
+Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your time limits) show on each loop's page in the app and in the Action's log.
+
+## Adding routes from GPX
+
+1. Export a GPX from Kurviger, GPX Viewer, Google My Maps, a friend's ride, etc.
+2. On github.com, open the repo's **gpx-inbox** folder → **Add file → Upload files**, then pick the `.gpx` and commit. This works from the iPhone too, from Files.
+3. About a minute later it's in the app: named from the GPX (or the file name), with the start town looked up and spoken turns from TomTom. The route **follows your GPX line**. The script asks TomTom to rebuild your exact line, checks how closely the result matches, and falls back to pinning it with via points every 1–3 km if needed. You get a warning if less than 95% matches. GPX routes aren't forced off tolls or highways (they follow what you drew), but toll roads get flagged.
+4. Routes whose end is within ~500 m of the start count as loops; others are shown as **One way**.
+5. Rename it or add a blurb by editing that loop in `data/loops.json` (pencil icon on GitHub). The file stays in `data/gpx/`.
+
+### Building locally instead (optional)
+
+```bash
+export TOMTOM_KEY=your_key
+python3 scripts/build_loops.py --pending --home "-96.7678,33.1526"
+git add data gpx-inbox && git commit -m "Build routes" && git push
+```
+`--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 1 request each, GPX routes 1–3, +1 with home.
+
+The script warns about **out-and-back stretches** on waypoint loops (a via point off the loop makes you drive to it and back on the same road). Move that via point onto the road you want in `data/loops.json` and push; only that loop rebuilds.
+
+### Adding or editing a waypoint loop
+Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a `start`, 2 to 4 `via` points along the good roads, and a `blurb`. Then push.
+
+## 3. Set up the iPhone
+
+1. Open the site in **Safari**, then Share → **Add to Home Screen**. Always launch it from that icon.
+2. Settings → Privacy & Security → Location Services → **Safari Websites** → *While Using the App*, with **Precise Location** on.
+3. Before you lose signal: open the loop, tap **Save map for offline**, and look at the map once so labels and fonts get cached too.
+4. In the car: mount the phone, plug it in, open the loop, then **Start driving the loop** → **Start**. The screen stays awake while the app is open. Locking the phone or switching apps pauses tracking until you come back.
+
+Try it at home first with **Preview drive** (simulated GPS at 6× speed). It plays the spoken cues.
+
+## How following works
+
+- Each GPS fix is matched to the nearest point of the loop, searching forward from where you were. Where the loop runs over the same road twice, your direction of travel picks the right pass.
+- Spoken cues come about half a mile before a turn and again ~500 ft before it. Distances scale with speed.
+- If you're more than ~150 ft off the line for 3 fixes, the banner turns red and points back to the loop **ahead** of where you left it, not to the finish, so a missed turn doesn't skip the fun part. **Route me back** opens Apple or Google Maps to that point. No TomTom key is needed in the app.
+- Time left is the TomTom typical-traffic loop time, scaled by distance remaining.
+
+## Other buttons
+
+- **Open in Maps / Open exact route in Google Maps**: pins Google to the curvy route with 9 coordinate waypoints. Open it in the Google Maps **app**, because mobile browsers only take 3 waypoints. Google can still drift slightly between pins.
+- **Directions to the start**: Apple or Google Maps (choose at the bottom of the main page).
+- **Save GPX file**: for Kurviger or GPX Viewer. On iPhone it opens the share sheet.
+
+## Updating the app on your phone
+
+After changing app files, bump `VERSION` in `sw.js` (e.g. `dm-shell-v2`) so phones fetch the new version. Loop data updates on its own whenever you have signal.
+
+## Credits
+
+Map data © OpenStreetMap contributors, tiles by OpenFreeMap / OpenMapTiles. Routes by TomTom.

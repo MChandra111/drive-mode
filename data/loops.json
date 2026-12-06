@@ -1,0 +1,536 @@
+{
+ "version": 1,
+ "note": "Coordinates are [lng, lat]. Edit start/via here, then run scripts/build_loops.py.",
+ "loops": [
+  {
+   "id": "loop-lucas",
+   "order": 1,
+   "name": "Lucas & Parker Back Roads",
+   "startName": "Lucas",
+   "start": [
+    -96.5763,
+    33.0843
+   ],
+   "via": [
+    [
+     -96.6214,
+     33.0568
+    ],
+    [
+     -96.5503,
+     33.0412
+    ],
+    [
+     -96.5235,
+     33.1003
+    ]
+   ],
+   "approachMin": 29,
+   "loopMin": 44,
+   "loopMi": 24,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-rr-dam",
+   "order": 2,
+   "name": "Ray Roberts Dam Quickie",
+   "startName": "Pilot Point",
+   "start": [
+    -96.9606,
+    33.3965
+   ],
+   "via": [
+    [
+     -97.1739,
+     33.3632
+    ],
+    [
+     -96.9861,
+     33.3043
+    ]
+   ],
+   "approachMin": 41,
+   "loopMin": 50,
+   "loopMi": 37,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-argyle",
+   "order": 3,
+   "name": "Argyle & Copper Canyon Horse Country",
+   "startName": "Argyle",
+   "start": [
+    -97.1834,
+    33.1212
+   ],
+   "via": [
+    [
+     -97.0967,
+     33.0951
+    ],
+    [
+     -97.1106,
+     33.0651
+    ],
+    [
+     -97.1489,
+     33.0735
+    ]
+   ],
+   "approachMin": 56,
+   "loopMin": 52,
+   "loopMi": 20,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-celina-weston",
+   "order": 4,
+   "name": "Celina–Weston Farm Roads",
+   "startName": "Celina",
+   "start": [
+    -96.7845,
+    33.3246
+   ],
+   "via": [
+    [
+     -96.6667,
+     33.3498
+    ],
+    [
+     -96.5486,
+     33.349
+    ]
+   ],
+   "approachMin": 24,
+   "loopMin": 60,
+   "loopMi": 33,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-rr-north",
+   "order": 5,
+   "name": "Ray Roberts North Shore",
+   "startName": "Pilot Point",
+   "start": [
+    -96.9606,
+    33.3965
+   ],
+   "via": [
+    [
+     -96.9175,
+     33.4682
+    ],
+    [
+     -97.1653,
+     33.4868
+    ],
+    [
+     -97.1739,
+     33.3632
+    ]
+   ],
+   "approachMin": 41,
+   "loopMin": 66,
+   "loopMi": 47,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-glenrose-short",
+   "order": 6,
+   "name": "FM 205 & FM 51 Glen Rose Loop",
+   "startName": "Glen Rose",
+   "start": [
+    -97.7553,
+    32.2343
+   ],
+   "via": [
+    [
+     -97.8122,
+     32.2464
+    ],
+    [
+     -97.9056,
+     32.2654
+    ],
+    [
+     -97.9131,
+     32.149
+    ]
+   ],
+   "approachMin": 131,
+   "loopMin": 70,
+   "loopMi": 41,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-lavon",
+   "order": 7,
+   "name": "Lake Lavon Loop",
+   "startName": "Lucas",
+   "start": [
+    -96.5763,
+    33.0843
+   ],
+   "via": [
+    [
+     -96.4342,
+     33.0276
+    ],
+    [
+     -96.3597,
+     33.1632
+    ],
+    [
+     -96.498,
+     33.1801
+    ]
+   ],
+   "approachMin": 29,
+   "loopMin": 82,
+   "loopMi": 49,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-preston",
+   "order": 8,
+   "name": "Preston Peninsula & Eisenhower Park",
+   "startName": "Denison",
+   "start": [
+    -96.5367,
+    33.7557
+   ],
+   "via": [
+    [
+     -96.6086,
+     33.8125
+    ],
+    [
+     -96.6353,
+     33.8818
+    ],
+    [
+     -96.6692,
+     33.759
+    ]
+   ],
+   "approachMin": 57,
+   "loopMin": 86,
+   "loopMi": 43,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-arbuckles",
+   "order": 9,
+   "name": "Arbuckle Mountains Loop (OK)",
+   "startName": "Davis, OK",
+   "start": [
+    -97.1197,
+    34.5034
+   ],
+   "via": [
+    [
+     -97.1453,
+     34.4237
+    ],
+    [
+     -97.0517,
+     34.4007
+    ],
+    [
+     -96.9684,
+     34.5076
+    ]
+   ],
+   "approachMin": 117,
+   "loopMin": 94,
+   "loopMi": 48,
+   "blurb": "US 77 past Turner Falls, 77D down to Dougherty, OK-7 to Sulphur, back on OK-110.",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-palo-pinto",
+   "order": 10,
+   "name": "Palo Pinto & Possum Kingdom Loop",
+   "startName": "Mineral Wells",
+   "start": [
+    -98.1128,
+    32.8085
+   ],
+   "via": [
+    [
+     -98.2984,
+     32.7676
+    ],
+    [
+     -98.2453,
+     32.9365
+    ],
+    [
+     -98.42,
+     32.868
+    ]
+   ],
+   "approachMin": 125,
+   "loopMin": 94,
+   "loopMi": 69,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-bridgeport",
+   "order": 11,
+   "name": "Decatur, Chico & Lake Bridgeport",
+   "startName": "Decatur",
+   "start": [
+    -97.5861,
+    33.2343
+   ],
+   "via": [
+    [
+     -97.695,
+     33.3576
+    ],
+    [
+     -97.7964,
+     33.2948
+    ],
+    [
+     -97.8764,
+     33.1679
+    ],
+    [
+     -97.7548,
+     33.2101
+    ]
+   ],
+   "approachMin": 70,
+   "loopMin": 96,
+   "loopMi": 66,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-paluxy",
+   "order": 12,
+   "name": "Paluxy & Glen Rose Loop",
+   "startName": "Granbury",
+   "start": [
+    -97.7942,
+    32.4421
+   ],
+   "via": [
+    [
+     -97.9056,
+     32.2654
+    ],
+    [
+     -97.7553,
+     32.2343
+    ],
+    [
+     -97.7509,
+     32.0571
+    ]
+   ],
+   "approachMin": 120,
+   "loopMin": 104,
+   "loopMi": 80,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-ray-roberts",
+   "order": 13,
+   "name": "Ray Roberts Lake Loop",
+   "startName": "Celina",
+   "start": [
+    -96.7845,
+    33.3246
+   ],
+   "via": [
+    [
+     -96.6667,
+     33.3498
+    ],
+    [
+     -96.9606,
+     33.3965
+    ],
+    [
+     -97.1739,
+     33.3632
+    ],
+    [
+     -96.9861,
+     33.3043
+    ]
+   ],
+   "approachMin": 24,
+   "loopMin": 112,
+   "loopMi": 77,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-cross-timbers",
+   "order": 14,
+   "name": "Cross Timbers Hills",
+   "startName": "Gainesville",
+   "start": [
+    -97.1333,
+    33.626
+   ],
+   "via": [
+    [
+     -97.3764,
+     33.6518
+    ],
+    [
+     -97.5814,
+     33.5379
+    ],
+    [
+     -97.2908,
+     33.5004
+    ]
+   ],
+   "approachMin": 69,
+   "loopMin": 120,
+   "loopMi": 77,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-beavers-bend",
+   "order": 15,
+   "name": "Broken Bow & US 259 Loop (SE OK)",
+   "startName": "Broken Bow, OK",
+   "start": [
+    -94.7391,
+    34.0293
+   ],
+   "via": [
+    [
+     -94.7505,
+     34.1695
+    ],
+    [
+     -94.6427,
+     34.4673
+    ],
+    [
+     -94.844,
+     34.364
+    ]
+   ],
+   "approachMin": 161,
+   "loopMin": 134,
+   "loopMi": 85,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-thurber",
+   "order": 16,
+   "name": "FM 4 South & Thurber",
+   "startName": "Mineral Wells",
+   "start": [
+    -98.1128,
+    32.8085
+   ],
+   "via": [
+    [
+     -98.1806,
+     32.5946
+    ],
+    [
+     -98.417,
+     32.5049
+    ],
+    [
+     -98.4995,
+     32.5501
+    ],
+    [
+     -98.2984,
+     32.7676
+    ]
+   ],
+   "approachMin": 125,
+   "loopMin": 135,
+   "loopMi": 92,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-texoma",
+   "order": 17,
+   "name": "Lake Texoma Loop",
+   "startName": "Whitesboro",
+   "start": [
+    -96.9064,
+    33.6565
+   ],
+   "via": [
+    [
+     -96.8578,
+     33.7976
+    ],
+    [
+     -96.7192,
+     33.9987
+    ],
+    [
+     -96.5693,
+     33.8184
+    ],
+    [
+     -96.6692,
+     33.759
+    ]
+   ],
+   "approachMin": 60,
+   "loopMin": 159,
+   "loopMi": 100,
+   "blurb": "",
+   "routeBuilt": false
+  },
+  {
+   "id": "loop-talimena",
+   "order": 18,
+   "name": "Talimena Scenic Drive Loop (OK/AR)",
+   "startName": "Talihina, OK",
+   "start": [
+    -95.048,
+    34.7515
+   ],
+   "via": [
+    [
+     -94.3717,
+     34.6837
+    ],
+    [
+     -94.2397,
+     34.5862
+    ],
+    [
+     -94.611,
+     34.6387
+    ]
+   ],
+   "approachMin": 172,
+   "loopMin": 165,
+   "loopMi": 115,
+   "blurb": "",
+   "routeBuilt": false
+  }
+ ]
+}
