@@ -17,7 +17,7 @@ Usage:
   python3 scripts/build_loops.py                # import inbox + build everything
   python3 scripts/build_loops.py --pending      # import inbox + build only new or edited loops
   python3 scripts/build_loops.py --only loop-arbuckles
-  python3 scripts/build_loops.py --home "-96.7678,33.1526"
+  python3 scripts/build_loops.py --home "-96.7970,32.7767"
   python3 scripts/build_loops.py --windingness high   # curvier roads for waypoint loops
 
 Standard library only. A loop costs 5-8 requests (+1 with --home, +1 to name a GPX start town)

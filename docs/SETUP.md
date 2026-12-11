@@ -36,7 +36,7 @@ If git asks you to sign in, the easiest route is `brew install gh && gh auth log
 1. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. Repo **Settings → Secrets and variables → Actions → New repository secret**:
    - `TOMTOM_KEY` = your TomTom key (required for routes)
-   - `DRIVE_MODE_HOME` = `-96.7678,33.1526` (optional: times the drive from home to each start; secrets stay private even though the repo is public)
+   - `DRIVE_MODE_HOME` = `-96.7970,32.7767` (optional: times the drive from home to each start; this example is downtown Dallas; put your own here only, never in a file. Secrets stay private even though the repo is public)
 3. **Actions** tab → *Build routes and deploy* → **Run workflow**. The first run builds all 17 loops (~75–110 TomTom requests), commits them to `data/`, and publishes the site at `https://<you>.github.io/drive-mode/`. Every later push does the same, but only for new or edited loops.
 
 Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your time limits) are in the Action's log and under **Route build notes** at the bottom of each loop's page (collapsed, so drivers aren't bothered). Drivers only see a short note when it matters to them, such as "About 14 mi of this loop is the same road out and back" or toll roads on the route.
@@ -53,7 +53,7 @@ Build warnings (out-and-back stretches, toll roads in a GPX, loops outside your 
 
 ```bash
 export TOMTOM_KEY=your_key
-python3 scripts/build_loops.py --pending --home "-96.7678,33.1526"
+python3 scripts/build_loops.py --pending   # times from home if DRIVE_MODE_HOME is set on this computer
 git add data gpx-inbox && git commit -m "Build routes" && git push
 ```
 `--pending` builds only new or edited loops; leave it off to rebuild everything; `--only <id>` for one; `--windingness high` for curvier waypoint loops. Waypoint loops cost 5–8 requests each (route, no-repeat route, gas stations in two halves, food, up to 3 U-turn fixes), GPX routes 4–6, +1 with home. Drives under an hour skip the food request.
