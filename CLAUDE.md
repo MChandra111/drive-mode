@@ -32,7 +32,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 - Bump `BUILD_VERSION` in build_loops.py when route logic or scoring changes, or `--pending` won't rebuild existing routes. A full rebuild costs ~100–150 TomTom requests (free tier: 2,500/day).
 - Bump `VERSION` in `sw.js` when app files change.
 - Write files with LF line endings. Rewrite `loops.json` as `json.dumps(doc, indent=1, ensure_ascii=False) + "\n"` or the diff explodes.
-- Never send the owner's home location (or anything derived from it) to an outside service, and don't write it into files or chat. Approach times come from the build (run in Actions with the secret). One exception, agreed by the owner (Dec 2026): the app on their phone sends its current position to routing.openstreetmap.de once per drive started away from the start (`js/lead.js`). Nothing else may; test it with made-up positions.
+- Never send the owner's home location (or anything derived from it) to an outside service, and don't write it into files or chat. It lives only in `DRIVE_MODE_HOME` (GitHub secret, and a Windows user variable on the owner's PC); examples and tests use downtown Dallas. Approach times come from the build (run in Actions with the secret). One exception, agreed by the owner (Dec 2026): the app on their phone sends its current position to routing.openstreetmap.de once per drive started away from the start (`js/lead.js`). Nothing else may; test it with made-up positions.
 - Locally, TomTom has no key (it's only in GitHub). Python HTTPS to Overpass fails locally (certificate); `curl` works. OSRM is reachable only from the in-app browser.
 - `gh` is at `/c/Program Files/GitHub CLI/gh.exe`.
 
