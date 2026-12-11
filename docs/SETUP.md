@@ -79,6 +79,14 @@ Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a 
 
 Try it at home first with **Preview drive** (simulated GPS at 15× speed). It plays the spoken cues.
 
+## Getting to the start
+
+- Tap **Start** more than about 500 ft from the first pin and the app finds the fastest way there, draws it in blue and speaks the turns. At the pin it switches to the loop by itself. Going to a stretch driven the other way leads to that direction's own start.
+- It asks once. If you leave the blue line, an arrow points to the start; rejoin the line and the turns carry on. With no signal you get the arrow and the distance from the beginning.
+- If you turn onto the loop partway, in its first half, and drive about 1,000 ft along it, the app carries on from there. **Skip to the loop** does it right away.
+- None of the drive to the start counts as driving the loop.
+- **Privacy:** that one request sends your position to OpenStreetMap's public routing server, run by the non-profit FOSSGIS, which keeps requests in its server log. It doesn't know live traffic and may use toll roads; for those, use **Directions to the start** on the loop's page instead.
+
 ## How following works
 
 - Each GPS fix is matched to the nearest point of the loop, searching forward from where you were. Where the loop runs over the same road twice, your direction of travel picks the right pass.

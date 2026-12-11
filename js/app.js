@@ -1,6 +1,7 @@
 // Drive Mode: curvy-road loop finder and on-the-road loop follower.
 import * as G from "./geo.js";
 import { LoopNavigator, pitPlace } from "./nav.js";
+import { LeadIn, LOCATE_MS, ROUTER_CREDIT, fetchLead } from "./lead.js";
 import * as RT from "./ratings.js";
 import * as OFF from "./offline.js";
 import { fmtSize } from "./tiles.js";
@@ -12,7 +13,7 @@ const STYLES = {
   night: ["https://tiles.openfreemap.org/styles/dark", "https://tiles.openfreemap.org/styles/liberty"],
 };
 const BLANK_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#efe9dd" } }] };
-const COLORS = { maroon: "#7a1f2b", red: "#c8102e", gold: "#d4a017", done: "#9a948a" };
+const COLORS = { maroon: "#7a1f2b", red: "#c8102e", gold: "#d4a017", done: "#9a948a", lead: "#2b7de9" };
 
 const app = document.getElementById("app");
 const $ = (sel, root = app) => root.querySelector(sel);
@@ -479,12 +480,22 @@ function addRouteLayers(map, loop, route) {
     map.addLayer({ id: "done-line", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": COLORS.done, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 8] } });
     map.addLayer({ id: "rejoin-line", type: "line", source: "rejoin", paint: { "line-color": COLORS.red, "line-width": 3, "line-dasharray": [1, 1.2] } });
     map.addLayer({ id: "start-dot", type: "circle", source: "start", paint: { "circle-radius": 8, "circle-color": COLORS.gold, "circle-stroke-color": casing, "circle-stroke-width": 3 } });
+    if (map._dmLines.lead?.length) setLeadLine(map, map._dmLines.lead);
   };
   map.on("style.load", install);
   if (map.isStyleLoaded()) install();
 }
 const lineOf = (coords = []) => ({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
 const setLine = (map, id, coords) => { (map._dmLines ??= {})[id] = coords; map.getSource(id)?.setData(lineOf(coords)); };
+// The blue path to the start. Added when there is one, removed after, so the router is only credited while it's in use.
+function setLeadLine(map, coords) {
+  (map._dmLines ??= {}).lead = coords;
+  if (!map.getSource("route")) return; // style still loading: addRouteLayers draws it then
+  if (map.getLayer("lead-line")) { map.removeLayer("lead-line"); map.removeSource("lead"); }
+  if (!coords.length) return;
+  map.addSource("lead", { type: "geojson", data: lineOf(coords), attribution: ROUTER_CREDIT });
+  map.addLayer({ id: "lead-line", type: "line", source: "lead", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": COLORS.lead, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 8] } }, "start-dot");
+}
 
 function fitRoute(map, coords, pad = 40) {
   const [w, s, e, n] = G.bbox(coords);
@@ -889,14 +900,15 @@ async function renderDrive(loop, sim) {
     <div class="gpswarn hidden" id="gpsWarn" role="status">Weak GPS signal: position may be off</div>
     <div class="hud">
       <div class="stats">
-        <div><b id="sLeft">${(route.coords.length && G.fmtMiles(nav.total)) || "–"}</b><span>loop left</span></div>
-        <div><b id="sTime">${G.fmtDuration(nav.timeS / 60)}</b><span>time left</span></div>
+        <div><b id="sLeft">${(route.coords.length && G.fmtMiles(nav.total)) || "–"}</b><span id="lLeft">loop left</span></div>
+        <div><b id="sTime">${G.fmtDuration(nav.timeS / 60)}</b><span id="lTime">time left</span></div>
         <div id="speedBox"><b id="sSpeed">–</b><span>mph</span></div>
         <div id="limitBox" class="limit hidden" aria-label="Speed limit"><small>LIMIT</small><b id="sLimit"></b><span>mph</span></div>
       </div>
       <div class="controls">
         <button class="btn" id="voice">${settings.voice ? "Voice on" : "Voice off"}</button>
         <button class="btn hidden" id="recenter">Recenter</button>
+        <button class="btn hidden" id="skipLead">Skip to the ${what(loop)}</button>
         <button class="btn hidden" id="rejoinBtn">Route me back</button>
         <button class="btn gold hidden" id="rateBtn">Rate the roads</button>
         <button class="btn primary" id="end">End</button>
@@ -905,6 +917,7 @@ async function renderDrive(loop, sim) {
     <div class="overlay" id="startOv"><div class="box">
       <h2>${esc(loop.name)}</h2>
       <p>${sim ? `Preview: simulated GPS drives the loop at the speed limit, ${SIM_X}× faster than real time.` : "Mount your phone and keep this screen open. It stays awake while you drive; locking it or switching apps pauses tracking."}</p>
+      ${sim ? "" : `<p class="fine">Not at the start yet? Your position goes once to OpenStreetMap's routing server to find the fastest way there.</p>`}
       ${route.fallback ? `<p><b>Rough shape only:</b> no turn cues until the route is built.</p>` : ""}
       ${!sim && sunNow ? `<p class="sun">${sunNow}</p>` : ""}
       ${resumable ? `<button class="btn primary big" id="go">Continue · ${G.fmtMiles(resumable.left)} left</button>
@@ -915,6 +928,7 @@ async function renderDrive(loop, sim) {
 
   let lastRaw = null, savedAt = 0, overCount = 0;
   let map = null, me = null, meShown = false, follow = true, lastFix = null, lastHeading = 0, wasOff = false, finished = false;
+  let lead = null, lastGps = null, leadOff = false, joinedAt = 0; // lead: still on the way to the start; joinedAt: metres along the route if joined partway
   if (window.maplibregl) {
     map = makeMap($("#map"), { center: loop.start, zoom: 13, rotate: true });
     cleanup.push(() => map.remove());
@@ -933,9 +947,9 @@ async function renderDrive(loop, sim) {
   $("#end").onclick = (e) => {
     const b = e.currentTarget;
     if (b.classList.contains("confirm")) {
-      if (!sim) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
+      if (!sim && !lead) savedDrive.clear(); // you ended it on purpose, so don't offer to continue it
       // Drove some of it: straight on to rating the roads while they're fresh. Replace the drive in history, so Back doesn't reopen it.
-      const drove = !sim && !route.fallback && (nav.maxAlong ?? 0) >= RT.MIN_SECTION_M;
+      const drove = !sim && !route.fallback && (nav.maxAlong ?? 0) - joinedAt >= RT.MIN_SECTION_M;
       if (drove) unrated.add(loop); // in case the rating page gets skipped
       return swap(`#/${drove ? "rate" : "loop"}/${dirPath(loop)}`);
     }
@@ -1001,11 +1015,11 @@ async function renderDrive(loop, sim) {
     const { from, to } = glide;
     const k = Math.min(1, (now - glide.t0) / glide.dur);
     let pos;
-    const ahead = from.along != null && to.along != null ? to.along - from.along : null;
-    if (ahead != null && ahead >= 0 && ahead < 3000) pos = G.pointAt(nav.coords, nav.cum, lerp(from.along, to.along, k));
+    const ahead = from.line === to.line && from.along != null && to.along != null ? to.along - from.along : null;
+    if (ahead != null && ahead >= 0 && ahead < 3000) pos = G.pointAt(to.line.coords, to.line.cum, lerp(from.along, to.along, k));
     else pos = [lerp(from.pos[0], to.pos[0], k), lerp(from.pos[1], to.pos[1], k)];
     const st = {
-      pos, along: ahead != null ? lerp(from.along, to.along, k) : to.along,
+      pos, line: to.line, along: ahead != null ? lerp(from.along, to.along, k) : to.along,
       heading: (from.heading + turn(from.heading, to.heading) * k + 360) % 360,
       zoom: lerp(from.zoom, to.zoom, k),
     };
@@ -1021,29 +1035,112 @@ async function renderDrive(loop, sim) {
   }
   cleanup.push(() => cancelAnimationFrame(glide.raf));
 
-  function onFix(fix) {
-    const s = nav.update(fix);
+  // Move the arrow (and camera) to a fix, snapped to `line` (the route's navigator, or the path to the start's)
+  // when `s` says it's on it. Returns the heading.
+  function place(fix, s, line) {
     const raw = [fix.lng, fix.lat];
-    const pos = s.onLine && (fix.accuracy ?? 99) < 60 ? s.snapped : raw;
+    const pos = s?.onLine && (fix.accuracy ?? 99) < 60 ? s.snapped : raw;
     // Heading: GPS course when moving; else from our own movement; else the road's direction.
     let moved = null;
     if (lastRaw && G.haversine(lastRaw, raw) > 12) { moved = G.bearing(lastRaw, raw); lastRaw = raw; }
     if (!lastRaw) lastRaw = raw;
     const gpsHeading = fix.speed > 3 && fix.heading != null && !Number.isNaN(fix.heading) ? fix.heading : null;
-    const heading = gpsHeading ?? moved ?? s.routeHeading ?? lastHeading;
+    const heading = gpsHeading ?? moved ?? s?.routeHeading ?? lastHeading;
     lastHeading = heading;
     lastFix = { pos, speed: fix.speed };
 
     if (me && map) {
       if (!meShown) { me.addTo(map); meShown = true; }
-      glide.drawDone = s.locked && s.onLine;
-      glideTo({ pos, heading, zoom: zoomFor(fix.speed), along: s.onLine && pos === s.snapped ? s.along : null });
+      glide.drawDone = line === nav && s.locked && s.onLine;
+      glideTo({ pos, heading, zoom: zoomFor(fix.speed), line, along: s?.onLine && pos === s.snapped ? s.along : null });
     }
+    $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
+    return heading;
+  }
+  const mphOf = (fix) => (fix.speed != null ? Math.round(fix.speed * 2.23694) : null);
+  const set = (cls, icon, dist, msg) => {
+    const banner = $("#banner");
+    banner.className = `banner ${cls}`;
+    banner.querySelector(".arrow").outerHTML = icon;
+    $("#bDist").textContent = dist; $("#bMsg").textContent = msg;
+  };
+
+  // ---- On the way to the start (js/lead.js). `nav` sees none of these fixes, so nothing here counts as driving the route.
+  const leadAbort = new AbortController();
+  cleanup.push(() => leadAbort.abort());
+  function startLead() {
+    lead = new LeadIn(nav);
+    $("#skipLead").classList.remove("hidden");
+    // A parked phone can go quiet after its first rough fix: look at that one again once the wait is up.
+    const t = setTimeout(() => { if (lead?.phase === "locating" && lastGps) onFix(lastGps); }, LOCATE_MS + 100);
+    cleanup.push(() => clearTimeout(t));
+  }
+  async function askPath(fix) {
+    const mine = lead;
+    let path = null;
+    try { path = await fetchLead([fix.lng, fix.lat], nav.coords[0], { signal: leadAbort.signal }); } catch {}
+    if (lead !== mine || leadAbort.signal.aborted) return; // got there, skipped it or left the page meanwhile
+    if (path) {
+      mine.setPath(path);
+      if (map) setLeadLine(map, path.coords);
+      speak(`The start is ${G.spokenDistance(mine.path.total)} away. Follow the blue line.`);
+    } else {
+      mine.fail();
+      const d = [lastGps.lng, lastGps.lat];
+      speak(`Couldn't load the way to the start. It's ${G.spokenDistance(G.haversine(d, mine.start))} to the ${dirWord(G.bearing(d, mine.start))}. Follow the arrow.`);
+    }
+    onFix(lastGps);
+  }
+  function endLead(how) {
+    lead = null;
+    $("#skipLead").classList.add("hidden");
+    $("#lLeft").textContent = "loop left"; $("#lTime").textContent = "time left";
+    if (map) setLeadLine(map, []);
+    const follow = route.fallback ? `This ${what(loop)} has no turn cues yet.` : `Follow the ${what(loop)}.`;
+    if (how === "here") speak(follow);
+    if (how === "arrived") speak(`You're at the start. ${follow}`);
+    if (how === "joined") joinedAt = nav.along;
+    if (how === "joined") speak(`You've joined the ${what(loop)} partway. ${follow}`);
+  }
+  $("#skipLead").onclick = () => { if (!lead) return; nav.reset(); endLead("skipped"); if (lastGps) onFix(lastGps); };
+  function showLead(fix, l) {
+    const s = l.path, onPath = !!s && s.locked && !s.offRoute;
+    const heading = place(fix, s, lead.path);
+    $("#sLeft").textContent = G.fmtMiles(onPath ? s.remaining : l.toStart);
+    $("#lLeft").textContent = "to the start";
+    $("#sTime").textContent = onPath ? G.fmtDuration(s.remainingS / 60) : "–";
+    $("#lTime").textContent = "to get there";
+    $("#sSpeed").textContent = mphOf(fix) ?? "–";
+    const arrow = (msg) => set("quiet", ARROW(l.bearing - heading), G.fmtShort(l.toStart), msg);
+    const there = `the start in ${loop.startName}`;
+    if (lead.phase === "locating") return arrow(`To ${there}. Waiting for a better GPS fix…`);
+    if (lead.phase === "loading") return arrow(`To ${there}. Finding the fastest way…`);
+    if (onPath) {
+      if (leadOff) { leadOff = false; speak("Back on the way to the start."); }
+      if (s.next) set("", maneuverIcon(s.next.maneuver), G.fmtShort(s.next.dist), s.next.msg);
+      else set("quiet", FLAG, G.fmtShort(s.remaining), `To ${there}`);
+      return s.announce && speak(s.announce);
+    }
+    if (s && !leadOff) { leadOff = true; speak(`You've left the blue line. The start is ${G.spokenDistance(l.toStart)} to the ${dirWord(l.bearing)}.`); }
+    arrow(s ? `Off the blue line. ${G.compass(l.bearing)} to ${there}` : `To ${there}`);
+  }
+
+  function onFix(fix) {
+    lastGps = fix;
+    if (lead) {
+      const l = lead.update(fix);
+      if (l.ask) askPath(fix);
+      if (!l.handover) return showLead(fix, l);
+      endLead(l.handover);
+    }
+    const s = nav.update(fix);
+    const raw = [fix.lng, fix.lat];
+    const heading = place(fix, s, nav);
     if (map) setLine(map, "rejoin", s.offRoute && s.rejoin ? [raw, s.rejoin.point] : []);
 
     $("#sLeft").textContent = G.fmtMiles(s.remaining);
     $("#sTime").textContent = G.fmtDuration(s.remainingS / 60);
-    const mph = fix.speed != null ? Math.round(fix.speed * 2.23694) : null;
+    const mph = mphOf(fix);
     $("#sSpeed").textContent = mph ?? "–";
     // Posted limit for this stretch, and a quiet visual nudge when you've been 5+ over it for a few seconds.
     const limit = s.onLine ? G.limitAt(route.limits, s.along) : null;
@@ -1053,18 +1150,10 @@ async function renderDrive(loop, sim) {
     else if (mph >= limit + 5) overCount++;
     const over = overCount >= 3;
     $("#speedBox").classList.toggle("over", over);
-    $("#gpsWarn").classList.toggle("hidden", !((fix.accuracy ?? 0) > 50));
     if (!sim && s.locked && !s.done && Date.now() - savedAt > 5000) {
       savedAt = Date.now();
       savedDrive.set({ id: loop.id, rev: !!loop.rev, along: nav.along, maxAlong: nav.maxAlong, left: s.remaining, at: savedAt });
     }
-
-    const banner = $("#banner");
-    const set = (cls, icon, dist, msg) => {
-      banner.className = `banner ${cls}`;
-      banner.querySelector(".arrow").outerHTML = icon;
-      $("#bDist").textContent = dist; $("#bMsg").textContent = msg;
-    };
 
     $("#rejoinBtn").classList.toggle("hidden", !s.offRoute);
     if (s.done) {
@@ -1085,8 +1174,8 @@ async function renderDrive(loop, sim) {
     }
     if (wasOff && s.onLine) { speak("Back on the loop."); wasOff = false; }
     if (!s.locked) {
-      const toStart = G.haversine(raw, loop.start);
-      set("quiet", ARROW(G.bearing(raw, loop.start) - heading), G.fmtShort(toStart), `To the start in ${loop.startName}`);
+      const toStart = G.haversine(raw, nav.coords[0]);
+      set("quiet", ARROW(G.bearing(raw, nav.coords[0]) - heading), G.fmtShort(toStart), `To the start in ${loop.startName}`);
       return;
     }
     if (s.next) {
@@ -1104,11 +1193,12 @@ async function renderDrive(loop, sim) {
   function start(resume) {
     if (resume) nav.restore(resumable); else nav.reset();
     $("#startOv").classList.add("hidden");
-    speak(sim ? "Preview started." : resume ? `Welcome back. ${G.spokenDistance(resumable.left)} to go.` : `Drive mode on. ${route.fallback ? "This loop has no turn cues yet." : "Follow the loop."}`); // first speech must come from a tap on iOS
+    speak(sim ? "Preview started." : resume ? `Welcome back. ${G.spokenDistance(resumable.left)} to go.` : "Drive mode on."); // first speech must come from a tap on iOS
     wake();
     follow = true;
     if (sim) return startSim();
     if (!("geolocation" in navigator)) { $("#bMsg").textContent = "This browser has no GPS access."; return; }
+    if (!resume) startLead(); // picking a drive back up carries on from where it stopped
     const id = navigator.geolocation.watchPosition(
       (p) => onFix({ lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy, speed: p.coords.speed, heading: p.coords.heading }),
       (err) => {

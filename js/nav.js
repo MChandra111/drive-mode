@@ -35,7 +35,10 @@ export class LoopNavigator {
     this.reset();
   }
 
-  reset() {
+  // atStart: the driver is at the first pin, so the first match is never the route's last stretch
+  // (a loop often comes home on the road you arrive by, and matching there would finish it).
+  reset({ atStart = false } = {}) {
+    this.atStart = atStart;
     this.along = null;      // metres along the route of the last good match
     this.maxAlong = 0;
     this.offCount = 0;
@@ -70,6 +73,9 @@ export class LoopNavigator {
     return best;
   }
 
+  // Nearest spot on the whole route for a moving car, without touching the tracking state.
+  match(p, heading) { return this._search(p, 0, this.coords.length - 2, heading, true); }
+
   _segIndexAt(dist) {
     let lo = 0, hi = this.cum.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (this.cum[mid] <= dist) lo = mid; else hi = mid; }
@@ -90,7 +96,8 @@ export class LoopNavigator {
 
     let m;
     if (this.along == null) {
-      m = this._search(p, 0, n, heading, moving);
+      m = this.atStart ? this._search(p, 0, this._segIndexAt(1500), heading, moving) : null;
+      if (!m || m.dist > offM) m = this._search(p, 0, this.atStart ? this._segIndexAt(this.total * 0.9) : n, heading, moving);
     } else {
       const ahead = Math.max(1500, (speed || 0) * 40 + 500);
       m = this._search(p, this._segIndexAt(this.along - 300), this._segIndexAt(this.along + ahead) + 1, heading, moving);
