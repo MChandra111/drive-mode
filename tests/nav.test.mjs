@@ -27,7 +27,7 @@ function makeLoop() {
 
 test("haversine and formatting basics", () => {
   const d = G.haversine([-96.7970, 32.7767], [-97.1197, 34.5034]);
-  assert.ok(d > 150000 && d < 160000, `got ${d}`);
+  assert.ok(d > 190000 && d < 198000, `got ${d}`);
   assert.equal(G.fmtDuration(94), "1 h 34 min");
   assert.equal(G.fmtDuration(45), "45 min");
   assert.equal(G.fmtDuration(120), "2 h");
