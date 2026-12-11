@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION when you change app files so phones pick up the update.
-const VERSION = "dm-shell-v19";
+const VERSION = "dm-shell-v20";
 const TILES = "dm-tiles"; // map tiles seen online: newest TILE_LIMIT kept
 const TILE_LIMIT = 1500; // ~10-20 MB
 const SAVED = "dm-saved"; // "Save for offline" (js/offline.js): kept until the drive is removed
@@ -13,6 +13,7 @@ const SHELL = [
   "js/app.js",
   "js/geo.js",
   "js/nav.js",
+  "js/lead.js",
   "js/ratings.js",
   "js/tiles.js",
   "js/offline.js",

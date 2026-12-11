@@ -24,6 +24,7 @@ Drive Mode turns that around. It's a set of hand-picked **loops** around North T
 
 **On the road**
 - **Live position** that glides smoothly along the route between GPS fixes, with a camera that turns with your heading
+- **Guides you to the start** by the fastest way when you tap Start somewhere else, then hands over to the loop
 - **Spoken turn-by-turn cues**, timed for your speed
 - **Off-route detection** that points you back to the loop *ahead* of where you left it, so a missed turn doesn't skip the best part
 - **Speed limit display**; your speed turns red when you're well over it, as in Google Maps
@@ -56,9 +57,11 @@ flowchart TB
     subgraph Phone["iPhone: installable web app"]
         UI["app.js<br/>list · loop page · drive view"]
         NAV["nav.js<br/>map matching · cues · off-route"]
+        LEAD["lead.js<br/>the way to the start"]
         GEO["geo.js<br/>geometry · sun position"]
         SW["Service worker<br/>offline app + map tiles"]
         UI --> NAV --> GEO
+        UI --> LEAD --> NAV
         SW --> UI
     end
 
@@ -92,6 +95,7 @@ A few of the more interesting problems:
 | Device APIs | Geolocation, Web Speech (spoken cues), Screen Wake Lock |
 | Route building | Python 3, standard library only |
 | Routing data | TomTom Routing and Search Along Route APIs |
+| Way to the start | OSRM on FOSSGIS's public OpenStreetMap router |
 | Place data | OpenStreetMap via the Overpass API |
 | CI/CD | GitHub Actions → GitHub Pages |
 | Tests | `node --test` (navigation and geometry), `unittest` (route building) |
