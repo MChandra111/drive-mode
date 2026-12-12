@@ -39,11 +39,11 @@
    "builtAt": "2026-12-06T18:26:43+00:00",
    "buildKey": "605cc1994c50",
    "warnings": [],
-   "twisty": 4,
+   "twisty": 3,
    "stops": [],
    "approachKey": 2,
    "curvyMi": 11.9,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-rr-north",
@@ -93,7 +93,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 4.8,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-glenrose-short",
@@ -144,7 +144,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 12.3,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-preston",
@@ -190,7 +190,7 @@
     "drives ~3.1 km out and back (via #1), kept: you asked to keep it",
     "drives ~7.8 km out and back (via #2), kept: curvy road"
    ],
-   "twisty": 4,
+   "twisty": 3,
    "stops": [
     "Lover's Leaf",
     "Eisenhower State Park",
@@ -203,7 +203,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 14.4,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-arbuckles",
@@ -248,7 +248,7 @@
    "warnings": [
     "drives ~3.5 km out and back (via #1), kept: curvy road"
    ],
-   "twisty": 5,
+   "twisty": 4,
    "cutOutAndBack": [
     3
    ],
@@ -258,7 +258,8 @@
     "Lake of the Arbuckles",
     "Chickasaw National Recreation Area"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 14.9
   },
   {
    "id": "loop-palo-pinto",
@@ -311,7 +312,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 6.8,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-paluxy",
@@ -371,7 +372,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 22.0,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-ray-roberts",
@@ -425,7 +426,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 15.3,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-cross-timbers",
@@ -472,7 +473,7 @@
    "stops": [],
    "approachKey": 2,
    "curvyMi": 9.4,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-beavers-bend",
@@ -532,7 +533,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 11.8,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-thurber",
@@ -587,7 +588,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 7.7,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-texoma",
@@ -642,7 +643,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 5.1,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-talimena",
@@ -695,7 +696,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 43.8,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-eisenhower",
@@ -725,7 +726,7 @@
     ]
    ],
    "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake.",
-   "twisty": 4,
+   "twisty": 3,
    "loopMin": 69,
    "loopMi": 36,
    "roads": [
@@ -757,7 +758,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 9.5,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-red-river",
@@ -810,7 +811,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 24.7,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-kingston",
@@ -877,7 +878,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 7.1,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-isle-du-bois",
@@ -939,7 +940,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 13.4,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "stretch-fm455",
@@ -989,7 +990,7 @@
    "stops": [],
    "approachKey": 2,
    "curvyMi": 8.9,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "stretch-preston",
@@ -1042,7 +1043,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 4.2,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "stretch-cr343",
@@ -1071,7 +1072,7 @@
     ]
    ],
    "blurb": "Hilly FM 922 into CR 343, a wooded, curvy county road through the Cross Timbers between Muenster and Forestburg.",
-   "twisty": 4,
+   "twisty": 5,
    "loopMin": 25,
    "loopMi": 12,
    "roads": [
@@ -1090,7 +1091,7 @@
    "stops": [],
    "approachKey": 2,
    "curvyMi": 6.6,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-fm697",
@@ -1141,7 +1142,7 @@
    ],
    "blurb": "FM 697 east of Sherman, a motorcycle-forum favourite and discovery's #15 road, reached round the west side of Sherman on FM 1417, then wooded Smith Oak, Bethany, Mayes and Dripping Springs roads back to Denison.",
    "routeBuilt": true,
-   "twisty": 3,
+   "twisty": 2,
    "loopMin": 86,
    "loopMi": 49,
    "roads": [
@@ -1163,7 +1164,7 @@
    ],
    "approachKey": 2,
    "curvyMi": 12.6,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "stretch-fm5",
@@ -1229,7 +1230,7 @@
    "qualifies": true,
    "warnings": [],
    "curvyMi": 5.8,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-pk-west",
@@ -1301,7 +1302,7 @@
     "Possum Kingdom Lake"
    ],
    "curvyMi": 17.4,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-melissa",
@@ -1418,7 +1419,7 @@
    "approachKey": 2,
    "warnings": [],
    "curvyMi": 16.5,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-lake-weatherford",
@@ -1469,7 +1470,7 @@
    ],
    "blurb": "A short lake loop: East Lake Dr and West Lake Dr around Lake Weatherford, then White Settlement Rd east, back down FM 3325.",
    "routeBuilt": true,
-   "twisty": 2,
+   "twisty": 1,
    "loopMin": 36,
    "loopMi": 22,
    "roads": [
@@ -1492,7 +1493,7 @@
    "approachKey": 2,
    "warnings": [],
    "curvyMi": 2.9,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-upper-denton",
@@ -1547,7 +1548,7 @@
    ],
    "blurb": "North of Weatherford: Upper Denton Rd and Old Springtown Rd through the Parker County hills, east to Church Rd, back on Wright Ln and Tucker Dr, home on FM 730.",
    "routeBuilt": true,
-   "twisty": 4,
+   "twisty": 5,
    "loopMin": 61,
    "loopMi": 37,
    "roads": [
@@ -1569,7 +1570,7 @@
    "approachKey": 2,
    "warnings": [],
    "curvyMi": 19.0,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-agnes",
@@ -1644,7 +1645,7 @@
    "approachKey": 2,
    "warnings": [],
    "curvyMi": 9.3,
-   "curvesKey": 1
+   "curvesKey": 2
   },
   {
    "id": "loop-garner-millsap",
@@ -1711,7 +1712,7 @@
    "approachKey": 2,
    "warnings": [],
    "curvyMi": 6.5,
-   "curvesKey": 1
+   "curvesKey": 2
   }
  ]
 }

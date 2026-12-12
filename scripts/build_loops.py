@@ -53,13 +53,13 @@ FUEL_CATEGORY = 7311        # TomTom POI category: petrol/gas station
 FUEL_MAX_DETOUR_S = 300     # only stations within ~5 min of the route
 FUEL_PIECES = ((0, 0.52), (0.48, 1))  # gas is looked up in two open halves (see fuel_along)
 TWISTY_STEPS = (20, 35, 50, 80)  # degrees of sequenced bend per mile for 2, 3, 4, 5 on the 1-5 scale
-DRIVE_STEPS = (20, 30, 40, 60)  # the same for a whole drive, after the limits in drive_curves
+DRIVE_STEPS = (20, 30, 40, 55)  # the same for a whole drive, after the limits in drive_curves
 MILE_CAP_DEG = 120      # the most any one mile adds to a drive's Curves
 MILE_OFFSETS = 4
 CAMP_WEIGHT = 0.25      # bends on campground and day-use park roads count this much
 CURVY_MILE_DEG = 50     # a mile that turns this much is a curvy mile
 CURVY_STEP_M = 100
-CURVES_VERSION = 1      # bump when drive_curves or the campground check changes: re-scores saved routes, no rerouting
+CURVES_VERSION = 2      # bump when drive_curves or the campground check changes: re-scores saved routes, no rerouting
 CAMP_NEAR_M = 400       # a road this close to campsites is a campground road, unless it's a numbered highway
 CAMP_GAP_M = 800        # campground stretches this close together are one
 CAMP_LEG_SHARE = 0.4    # a road (turn to turn) with this much of it by campsites counts whole
@@ -249,7 +249,7 @@ def within(spans, m):
 def drive_curves(coords, urban=(), camps=(), repeats=()):
     """How curvy a whole drive is: (rating 1-5, degrees of bend per mile after the limits, curvy miles).
     `urban`, `camps` and `repeats` are [[startM, endM], ...] along the route.
-      - Town miles are left out, bends and all (unless the drive is nearly all town).
+      - Bends in town don't count, but town miles do: they're part of the drive (unless it's nearly all town).
       - A bend on a campground or day-use park road counts CAMP_WEIGHT as much: it's a slow road past tents and RVs.
       - The way back over an out-and-back (`repeats`) adds no bends, but its miles still count.
       - No mile adds more than MILE_CAP_DEG, so one very twisty mile can't pay for many straight ones.
@@ -258,11 +258,10 @@ def drive_curves(coords, urban=(), camps=(), repeats=()):
     total = line_length(coords)
     rural = lambda m: not within(urban, m)
     steps = [(k + 0.5) * CURVY_STEP_M for k in range(int(total / CURVY_STEP_M))]
-    open_m = sum(rural(m) for m in steps) * CURVY_STEP_M
-    if open_m < 0.2 * total:  # nearly all town: score the whole thing
-        urban, open_m = (), total
-    if not open_m:
+    if not steps:
         return 1, 0.0, 0.0
+    if sum(rural(m) for m in steps) < 0.2 * len(steps):  # nearly all town: score the whole thing
+        urban = ()
     bs, _ = bends(coords)
     bs = [b for b in bs if not within(urban, (b[0] + b[1]) / 2)]
     found = []
@@ -277,7 +276,7 @@ def drive_curves(coords, urban=(), camps=(), repeats=()):
             i = int(m / mi + k / MILE_OFFSETS)
             miles[i] = miles.get(i, 0.0) + deg
         capped += sum(min(d, MILE_CAP_DEG) for d in miles.values()) / MILE_OFFSETS
-    rate = capped / (open_m / mi)
+    rate = capped / (total / mi)
     curvy = sum(rural(m) and not within(repeats, m) and sum(d for at, d in found if abs(at - m) <= mi / 2) >= CURVY_MILE_DEG
                 for m in steps) * CURVY_STEP_M / mi
     return 1 + sum(rate >= t for t in DRIVE_STEPS), round(rate, 1), round(curvy, 1)
@@ -1493,32 +1492,41 @@ def town_spans(coords, sections, built=None):
 
 
 def ask_town_spans(coords, key, fetch=http_fetch, log=print):
-    """Town stretches of a saved route: one TomTom request that retraces the line. None if it couldn't."""
+    """(town stretches of a saved route, TomTom requests made): one request that retraces the line, or up to
+    three if it needs pins along the way. (None, n) if nothing follows the line closely enough."""
     line = thin(coords, 60)
     if haversine(line[0], line[-1]) < 100:  # a loop: end short of the start so the route isn't zero-length
         while len(line) > 2 and haversine(line[0], line[-1]) < 100:
             line.pop()
-    try:
-        built, _, _, _, sections = parse_route(route([line[0], line[-1]], key, route_type="fastest", instructions=False,
-                                                     supporting=line, fetch=fetch))
-    except RuntimeError as e:
-        log(f"      couldn't look up town streets ({str(e)[:80]})")
-        return None
-    match = fidelity(coords, built)
-    if match < 0.9:
-        log(f"      couldn't look up town streets (the retraced route matches only {match:.0%})")
-        return None
-    return town_spans(coords, sections, built)
+    best = 0.0
+    for n, (how, pins) in enumerate((("supporting", line), ("via", 3000), ("via", 1000)), 1):  # as build_gpx_loop does
+        if n > 1:
+            time.sleep(0.3)
+        try:
+            if how == "supporting":
+                r = route([line[0], line[-1]], key, route_type="fastest", instructions=False, supporting=line, fetch=fetch)
+            else:
+                r = route([line[0], *every(line, pins)[:140], line[-1]], key, route_type="fastest", instructions=False, fetch=fetch)
+        except RuntimeError as e:
+            log(f"      couldn't retrace the route ({str(e)[:80]})")
+            continue
+        built, _, _, _, sections = parse_route(r)
+        match = fidelity(coords, built)
+        best = max(best, match)
+        if match >= 0.9:
+            return town_spans(coords, sections, built), n
+    log(f"      couldn't look up town streets (the closest retraced route matches {best:.0%}); rated without them")
+    return None, 3
 
 
 def score_drive(loop, docs):
-    """Sets a drive's Curves rating and curvy miles from its route file(s), which need `town` and `camps`.
+    """Sets a drive's Curves rating and curvy miles from its route file(s), which need `camps` (and `town` if known).
     A stretch is rated by its less curvy direction. Speed limits on campground roads are dropped: TomTom
     gives the 60-70 mph default there, not what's posted."""
     got = []
     for rd in docs:
         back = [[s["backM"] - (s["endM"] - s["atM"]), s["backM"]] for s in rd.get("spurs", []) if "backM" in s]
-        got.append(drive_curves(rd["coords"], rd["town"], rd["camps"], back))
+        got.append(drive_curves(rd["coords"], rd.get("town") or [], rd["camps"], back))
         if rd.get("limits"):
             rd["limits"] = outside(rd["limits"], rd["camps"])
     loop["twisty"], loop["curvyMi"] = min(g[0] for g in got), min(g[2] for g in got)
@@ -1534,9 +1542,9 @@ def outside(limits, spans):
 
 def fill_curves(loops, key, fetch=http_fetch, log=print):
     """Re-scores built drives whose Curves came from an older CURVES_VERSION, from their saved routes: no
-    rerouting. The first time, each route costs one TomTom request (town streets) and one OpenStreetMap
-    request (campgrounds); both answers are saved. A drive we can't ask about keeps its old rating until
-    the next build. Returns (drives scored, TomTom requests made)."""
+    rerouting. The first time, each route costs one to three TomTom requests (town streets) and one OpenStreetMap
+    request (campgrounds); both answers are saved. Without the campground answer a drive keeps its
+    old rating until the next build; without the town one it's rated anyway and asked about again. Returns (drives scored, TomTom requests made)."""
     n = asked = 0
     for loop in loops:
         if loop.get("curvesKey") == CURVES_VERSION or not loop.get("routeBuilt") or needs_build(loop):
@@ -1549,13 +1557,15 @@ def fill_curves(loops, key, fetch=http_fetch, log=print):
                 if rd.get("limits"):
                     rd["limits"] = outside(rd["limits"], rd["camps"] or [])
             if rd.get("town") is None and key:
-                rd["town"] = ask_town_spans(rd["coords"], key, fetch, log)
-                asked += 1
+                rd["town"], used = ask_town_spans(rd["coords"], key, fetch, log)
+                asked += used
                 time.sleep(0.3)
-            ok = ok and rd.get("camps") is not None and rd.get("town") is not None
+            ok = ok and rd.get("camps") is not None
         was = loop.get("twisty")
         if ok:
             score_drive(loop, docs)
+            if any(rd.get("town") is None for rd in docs):  # rated, but ask again next build
+                loop.pop("curvesKey")
             if is_stretch(loop):
                 loop["warnings"] = [w for w in loop.get("warnings", []) if not w.startswith("not shown in the app:")] + stretch_verdict(loop)
             n += 1

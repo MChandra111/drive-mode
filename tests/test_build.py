@@ -503,6 +503,8 @@ class WaypointLoopTests(unittest.TestCase):
         self.assertAlmostEqual(back[2], full[2] / 2, delta=0.6)
         mixed = road + [[START[0] + x * DLNG, START[1]] for x in range(16100, 26000, 100)]
         self.assertLess(B.drive_curves(mixed, urban=[[0, total]])[1], 5)  # bends in town don't count
+        half = B.drive_curves(road, urban=[[0, total / 2]])
+        self.assertAlmostEqual(half[1], full[1] / 2, delta=8)  # ...but town miles still count as part of the drive
 
     def test_campground_roads_are_found_but_highways_are_not(self):
         line = path([(20000, 0, 200)])
@@ -551,6 +553,17 @@ class WaypointLoopTests(unittest.TestCase):
             seen = len(calls)
             self.assertEqual(B.fill_curves([loop], "KEY", fetch, quiet), (0, 0))
             self.assertEqual(len(calls), seen)
+
+    def test_town_lookup_tries_pins_when_the_line_is_not_retraced(self):
+        road, quiet = self.wiggle(16000), lambda *_: None
+        bodies = []
+
+        def fetch(url, body=None):
+            bodies.append(body)
+            return tt_route(path([(16000, 9000, 50)]) if body else road, sections=[{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 100}])
+        spans, used = B.ask_town_spans(road, "KEY", fetch, quiet)
+        self.assertEqual((len(spans), used, bool(bodies[0]), bodies[1]), (1, 2, True, None))
+        self.assertEqual(B.ask_town_spans(road, "KEY", lambda url, body=None: tt_route(path([(16000, 9000, 50)])), quiet), (None, 3))
 
     def test_speed_limits_in_mph_merged_by_stretch(self):
         coords = path([(5000, 0, 50)])  # 100 m between points
