@@ -41,7 +41,9 @@
    "warnings": [],
    "twisty": 4,
    "stops": [],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 11.9,
+   "curvesKey": 1
   },
   {
    "id": "loop-rr-north",
@@ -89,7 +91,9 @@
     "Ray Roberts Lake State Park",
     "Ray Roberts Lake"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 4.8,
+   "curvesKey": 1
   },
   {
    "id": "loop-glenrose-short",
@@ -138,7 +142,9 @@
    "stops": [
     "Dinosaur Valley State Park"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 12.3,
+   "curvesKey": 1
   },
   {
    "id": "loop-preston",
@@ -184,7 +190,7 @@
     "drives ~3.1 km out and back (via #1), kept: you asked to keep it",
     "drives ~7.8 km out and back (via #2), kept: curvy road"
    ],
-   "twisty": 5,
+   "twisty": 4,
    "stops": [
     "Lover's Leaf",
     "Eisenhower State Park",
@@ -195,7 +201,9 @@
    "keepOutAndBack": [
     1
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 14.4,
+   "curvesKey": 1
   },
   {
    "id": "loop-arbuckles",
@@ -295,13 +303,15 @@
    "warnings": [
     "drives ~2.8 km out and back (via #3), kept: curvy road"
    ],
-   "twisty": 2,
+   "twisty": 1,
    "stops": [
     "Costello Lake",
     "Possum Kingdom Fish Hatchery",
     "Possum Kingdom Lake"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 6.8,
+   "curvesKey": 1
   },
   {
    "id": "loop-paluxy",
@@ -359,7 +369,9 @@
     "Comanche Creek Reservoir",
     "Lake Granbury"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 22.0,
+   "curvesKey": 1
   },
   {
    "id": "loop-ray-roberts",
@@ -411,7 +423,9 @@
     "Ray Roberts Lake",
     "Ray Roberts Lake State Park"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 15.3,
+   "curvesKey": 1
   },
   {
    "id": "loop-cross-timbers",
@@ -456,7 +470,9 @@
    "warnings": [],
    "twisty": 1,
    "stops": [],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 9.4,
+   "curvesKey": 1
   },
   {
    "id": "loop-beavers-bend",
@@ -506,7 +522,7 @@
     "drives ~9.8 km out and back (via #1), kept: leads to Ouachita National Forest",
     "drives ~24.9 km out and back (via #4), kept: curvy road"
    ],
-   "twisty": 4,
+   "twisty": 2,
    "stops": [
     "Beavers Bend State Park",
     "Ouachita National Forest",
@@ -514,7 +530,9 @@
     "Hochatown State Park",
     "Broken Bow Lake"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 11.8,
+   "curvesKey": 1
   },
   {
    "id": "loop-thurber",
@@ -567,7 +585,9 @@
     "Thurber Lake",
     "Costello Lake"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 7.7,
+   "curvesKey": 1
   },
   {
    "id": "loop-texoma",
@@ -596,7 +616,7 @@
    "keepOutAndBack": [
     2
    ],
-   "twisty": 4,
+   "twisty": 2,
    "loopMin": 60,
    "loopMi": 28,
    "roads": [
@@ -620,7 +640,9 @@
    "stops": [
     "Lake Texoma"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 5.1,
+   "curvesKey": 1
   },
   {
    "id": "loop-talimena",
@@ -671,7 +693,9 @@
     "Queen Wilhelmina State Park",
     "Ouachita National Forest"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 43.8,
+   "curvesKey": 1
   },
   {
    "id": "loop-eisenhower",
@@ -701,7 +725,7 @@
     ]
    ],
    "blurb": "Randell Lake Rd and Park Road 20 through the woods of Eisenhower State Park (day-use fee at the gate), then the rolling Georgetown and Cooks Corner roads west of the lake.",
-   "twisty": 5,
+   "twisty": 4,
    "loopMin": 69,
    "loopMi": 36,
    "roads": [
@@ -731,7 +755,9 @@
     "Buttonbush Scenic Point",
     "Lake Texoma"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 9.5,
+   "curvesKey": 1
   },
   {
    "id": "loop-red-river",
@@ -761,7 +787,7 @@
     ]
    ],
    "blurb": "Hilly county roads in the wooded breaks above the Red River: CR 408, CR 471 and CR 435, back by Saint Jo.",
-   "twisty": 3,
+   "twisty": 2,
    "loopMin": 141,
    "loopMi": 90,
    "roads": [
@@ -782,7 +808,9 @@
    "stops": [
     "Hubert H Moss Lake"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 24.7,
+   "curvesKey": 1
   },
   {
    "id": "loop-kingston",
@@ -820,7 +848,7 @@
     2
    ],
    "blurb": "Out and back on twisty Texoma Park and Alberta Creek roads to the lake, then wooded Little Road and Shay Cut-Off on the Oklahoma shore.",
-   "twisty": 3,
+   "twisty": 1,
    "loopMin": 70,
    "loopMi": 47,
    "roads": [
@@ -847,7 +875,9 @@
     "Lake Texoma State Park",
     "Lake Texoma"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 7.1,
+   "curvesKey": 1
   },
   {
    "id": "loop-isle-du-bois",
@@ -881,7 +911,7 @@
     2
    ],
    "blurb": "In and out of Isle du Bois State Park (day-use fee), then wooded PW 4153, CR 2255, Cheaney Rd and Northshore Dr above Lake Ray Roberts.",
-   "twisty": 4,
+   "twisty": 2,
    "loopMin": 108,
    "loopMi": 60,
    "roads": [
@@ -907,7 +937,9 @@
     "Ray Roberts Lake",
     "Corral"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 13.4,
+   "curvesKey": 1
   },
   {
    "id": "stretch-fm455",
@@ -955,7 +987,9 @@
    "qualifies": true,
    "warnings": [],
    "stops": [],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 8.9,
+   "curvesKey": 1
   },
   {
    "id": "stretch-preston",
@@ -1006,7 +1040,9 @@
     "Lake Texoma",
     "Lighthouse Marina"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 4.2,
+   "curvesKey": 1
   },
   {
    "id": "stretch-cr343",
@@ -1052,7 +1088,9 @@
    "warnings": [],
    "buildKey": "0aaf1e55b151",
    "stops": [],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 6.6,
+   "curvesKey": 1
   },
   {
    "id": "loop-fm697",
@@ -1123,7 +1161,9 @@
    "stops": [
     "Eisenhower Brithplace State Historic Site"
    ],
-   "approachKey": 2
+   "approachKey": 2,
+   "curvyMi": 12.6,
+   "curvesKey": 1
   },
   {
    "id": "stretch-fm5",
@@ -1187,7 +1227,9 @@
    "backMin": 20,
    "approachEndMin": 64,
    "qualifies": true,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 5.8,
+   "curvesKey": 1
   },
   {
    "id": "loop-pk-west",
@@ -1234,7 +1276,7 @@
    ],
    "blurb": "The riders' Possum Kingdom ride: FM 4 south over the Palo Pinto Mountains to Santo, TX 108 to Strawn, TX 16 north through Metcalf Gap and Brad, FM 2353 past the dam overlook, then TX 337 home.",
    "routeBuilt": true,
-   "twisty": 2,
+   "twisty": 1,
    "loopMin": 135,
    "loopMi": 114,
    "roads": [
@@ -1257,7 +1299,9 @@
     "Thurber Lake",
     "Possum Kingdom Fish Hatchery",
     "Possum Kingdom Lake"
-   ]
+   ],
+   "curvyMi": 17.4,
+   "curvesKey": 1
   },
   {
    "id": "loop-melissa",
@@ -1372,7 +1416,9 @@
    "buildKey": "ed1ef8df2ff6",
    "approachMin": 25,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 16.5,
+   "curvesKey": 1
   },
   {
    "id": "loop-lake-weatherford",
@@ -1444,7 +1490,9 @@
    "buildKey": "a91898ac358a",
    "approachMin": 62,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 2.9,
+   "curvesKey": 1
   },
   {
    "id": "loop-upper-denton",
@@ -1519,7 +1567,9 @@
    "buildKey": "73e43abef3ad",
    "approachMin": 75,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 19.0,
+   "curvesKey": 1
   },
   {
    "id": "loop-agnes",
@@ -1592,7 +1642,9 @@
    "buildKey": "91bb23c2a632",
    "approachMin": 80,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 9.3,
+   "curvesKey": 1
   },
   {
    "id": "loop-garner-millsap",
@@ -1657,7 +1709,9 @@
    "buildKey": "f8fd0edb6c2f",
    "approachMin": 78,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvyMi": 6.5,
+   "curvesKey": 1
   }
  ]
 }
