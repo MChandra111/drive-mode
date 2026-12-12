@@ -209,7 +209,8 @@
     "Chickasaw National Recreation Area"
    ],
    "approachKey": 2,
-   "curvyMi": 14.9
+   "curvyMi": 14.7,
+   "curvesKey": 2
   },
   {
    "id": "loop-paluxy",
