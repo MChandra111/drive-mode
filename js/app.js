@@ -6,6 +6,7 @@ import * as RT from "./ratings.js";
 import * as OFF from "./offline.js";
 import { fmtSize } from "./tiles.js";
 import * as PK from "./pick.js";
+import { constructionNote } from "./construction.js";
 
 // ---------------------------------------------------------------- config
 const STYLES = {
@@ -100,6 +101,14 @@ async function loadLoops() {
   const doc = await r.json();
   loops = doc.loops;
 }
+
+// Construction reported along the drives, checked daily when the site is published. Missing is fine.
+// Asked for once, when a drive's page first needs it; the page waits at most 1.5 s for it.
+let works = null;
+const getWorks = () => {
+  works ??= fetch("data/construction.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return Promise.race([works, new Promise((res) => setTimeout(res, 1500, null))]);
+};
 
 // A loop's route: built file if present, otherwise straight lines between its points.
 async function getRoute(loop) {
@@ -507,8 +516,10 @@ function fitRoute(map, coords, pad = 40) {
 // ---------------------------------------------------------------- loop detail view
 async function renderLoop(loop) {
   document.title = `${loop.name} · Drive mode`;
-  const route = await getRoute(loop);
+  const [route, worksDoc] = await Promise.all([getRoute(loop), getWorks()]);
   const notes = driverNotes(loop, route);
+  const digging = constructionNote(worksDoc, loop.rev ? `${loop.id}-rev` : loop.id, Date.now(), fmtDay);
+  if (digging) notes.unshift(esc(digging));
   const mapsName = settings.mapsApp === "apple" ? "Apple Maps" : "Google Maps";
   const chipRow = () => chipsHtml(loop, (route.instructions?.length ? `<span class="chip">${route.instructions.length} spoken turns</span>` : "") + savedChip(loop));
   OFF.touch(loop.id);

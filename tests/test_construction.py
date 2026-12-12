@@ -1,0 +1,60 @@
+"""Construction along a route (scripts/construction.py) on synthetic roads. Run: python -m unittest discover tests"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import construction as C  # noqa: E402
+
+KM = 1 / 111.195  # degrees of latitude
+ROUTE = {"coords": [[-97.0, 33.0], [-97.0, 33.0 + 5 * KM]], "instructions": [{"d": 0, "street": "Farm Rd"}]}
+
+
+def line(x, a, z):
+    return [[x, 33.0 + a * KM], [x, 33.0 + z * KM]]
+
+
+class WorksAlong(unittest.TestCase):
+    def test_either_direction_counts_once(self):
+        got = C.works_along(ROUTE, [(line(-97.0, 1, 2), "FM-1"), (line(-97.0, 2, 1), "FM-1")])
+        self.assertEqual([g["road"] for g in got], ["FM 1"])
+        self.assertAlmostEqual(got[0]["fromM"], 1000, delta=60)
+        self.assertAlmostEqual(got[0]["toM"], 2000, delta=60)
+
+    def test_crossing_and_parallel_roads_dont_count(self):
+        cross = [[-97.01, 33.0 + 2 * KM], [-96.99, 33.0 + 2 * KM]]
+        self.assertEqual(C.works_along(ROUTE, [(cross, "FM-2"), (line(-97.001, 1, 2), "FM-3")]), [])
+
+    def test_far_apart_works_stay_apart_and_take_the_street_name(self):
+        got = C.works_along(ROUTE, [(line(-97.0, 4, 4.5), None), (line(-97.0, 0.5, 1), None)])
+        self.assertEqual([g["road"] for g in got], ["Farm Rd", "Farm Rd"])
+        self.assertLess(got[0]["toM"], got[1]["fromM"])
+
+
+class Requests(unittest.TestCase):
+    def test_long_routes_are_split_under_the_limit(self):
+        long = [[-97 + i * 0.02, 33 + i * 0.02] for i in range(100)]
+        bs = C.boxes(long)
+        self.assertGreater(len(bs), 1)
+        for w, s, e, n in bs:
+            self.assertLessEqual(C.haversine((w, s), (e, s)) * C.haversine((w, s), (w, n)) / 1e6, C.MAX_BOX_KM2)
+
+    def test_one_failure_is_left_out_and_other_kinds_ignored(self):
+        def fetch(url):
+            if "-90" in url:
+                raise RuntimeError("HTTP 500")
+            prop = lambda c: {"properties": {"iconCategory": c, "roadNumbers": ["FM-1"]},
+                              "geometry": {"type": "LineString", "coordinates": line(-97.0, 1, 2)}}
+            return {"incidents": [prop(9), prop(6)]}
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "ok.json").write_text(json.dumps(ROUTE))
+            Path(d, "bad.json").write_text(json.dumps({"coords": [[-90.0, 33.0], [-90.0, 33.1]]}))
+            got = C.check_all("k", d, fetch, log=lambda *_: None)
+        self.assertEqual(list(got), ["ok"])
+        self.assertEqual(len(got["ok"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
