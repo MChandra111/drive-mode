@@ -1,5 +1,6 @@
 # On every push to main: import any GPX files in gpx-inbox/, build new or edited loops with TomTom,
 # commit the results back, and publish the site to GitHub Pages.
+# Also once a day, without building routes: check the drives for construction and publish again.
 # Needs: Settings -> Pages -> Source = "GitHub Actions", and a repository secret TOMTOM_KEY
 # (optional secret DRIVE_MODE_HOME = "lng,lat" to time the drive from home to each start).
 #
@@ -10,6 +11,8 @@ name: Build routes and deploy
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 10 * * *" # about 5 am in Dallas
   workflow_dispatch:
     inputs:
       rebuild_all:
@@ -39,6 +42,7 @@ jobs:
 
       - name: Import GPX files and build loops
         id: build
+        if: github.event_name != 'schedule'
         continue-on-error: true # a TomTom hiccup shouldn't block publishing the site
         env:
           TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
@@ -78,6 +82,12 @@ jobs:
         run: |
           mkdir -p _site
           cp -r index.html manifest.webmanifest sw.js css js data icons _site/
+
+      - name: Check the drives for construction
+        continue-on-error: true # without it the app just says nothing about construction
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+        run: python3 scripts/construction.py _site/data/construction.json
 
       - uses: actions/upload-pages-artifact@v4
         with:
