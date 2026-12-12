@@ -38,7 +38,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 
 ## Route quality, as built today
 - **Curves (1–5):** `bends()` splits the road into bends over 60 m chords, sharp junction corners masked; `bend_totals()` counts only bends within `SEQUENCE_GAP_M` (300 m) of another; `TWISTY_STEPS` (20, 35, 50, 80) deg/mi: the plain scale for one road or section (discovery, ratings, the out-and-back rules).
-- **A drive's Curves** uses `drive_curves()` instead, with its own `DRIVE_STEPS` (20, 30, 40, 60): town left out, no mile adds more than `MILE_CAP_DEG` (120), an out-and-back's bends count once, bends on campground roads (`camp_spans()`, numbered highways exempt) count a quarter. It also sets `curvyMi` for the card. Bump `CURVES_VERSION`, not `BUILD_VERSION`, to re-score: `fill_curves()` works from the saved routes (`town` and `camps` in the route file), no rerouting.
+- **A drive's Curves** uses `drive_curves()` instead, with its own `DRIVE_STEPS` (20, 30, 40, 55): bends in town don't count but town miles do, no mile adds more than `MILE_CAP_DEG` (120), an out-and-back's bends count once, bends on campground roads (`camp_spans()`, numbered highways exempt) count a quarter. It also sets `curvyMi` for the card. Bump `CURVES_VERSION`, not `BUILD_VERSION`, to re-score: `fill_curves()` works from the saved routes (`town` and `camps` in the route file), no rerouting.
 - **No U-turns / jogs:** `uturns()` finds out-and-backs (`find_spurs`, pieces merged), TomTom U-turn steps and jogs (route leaves a road and rejoins it); `_uturn_moves` moves the stop to blame, keeps curvy or scenic out-and-backs; `avoid_uturns` reroutes up to 3 times. Per-loop `keepOutAndBack` / `cutOutAndBack` in `loops.json` override.
 
 ## Working with the owner
