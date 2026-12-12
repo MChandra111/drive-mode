@@ -1,4 +1,5 @@
 """Construction along a route (scripts/construction.py) on synthetic roads. Run: python -m unittest discover tests"""
+import datetime as dt
 import json
 import sys
 import tempfile
@@ -54,6 +55,47 @@ class Requests(unittest.TestCase):
             got = C.check_all("k", d, fetch, log=lambda *_: None)
         self.assertEqual(list(got), ["ok"])
         self.assertEqual(len(got["ok"]), 1)
+
+
+class Remember(unittest.TestCase):
+    NOW = dt.datetime(2026, 12, 12, 10, tzinfo=dt.timezone.utc)
+
+    def last(self, days, works, built="b1"):
+        t = (self.NOW - dt.timedelta(days=days)).isoformat()
+        return {"checkedAt": t, "built": {"a": built}, "routes": {"a": [{**w, "seenAt": t} for w in works]}}
+
+    def run_it(self, now_works, last):
+        return C.remember({"a": now_works}, last, {"a": "b1"}, self.NOW)
+
+    def test_kept_for_days_then_dropped(self):
+        w = {"fromM": 1000, "toM": 2000, "road": "FM 1"}
+        doc = self.run_it([], self.last(2, [w]))
+        self.assertEqual(doc["routes"]["a"][0]["seenAt"][:10], "2026-12-10")
+        # still the day it was really seen after another empty check, so it runs out
+        again = C.remember({"a": []}, doc, {"a": "b1"}, self.NOW + dt.timedelta(days=2))
+        self.assertEqual(again["routes"]["a"], [])
+
+    def test_seen_again_replaces_the_old_one(self):
+        w = {"fromM": 1000, "toM": 2000, "road": "FM 1"}
+        other = {"fromM": 9000, "toM": 9500, "road": "FM 1"}
+        got = self.run_it([{**w, "fromM": 950}], self.last(1, [w, other]))["routes"]["a"]
+        self.assertEqual([(g["fromM"], g["seenAt"][:10]) for g in got], [(950, "2026-12-12"), (9000, "2026-12-11")])
+
+    def test_rebuilt_or_removed_routes_are_forgotten(self):
+        w = {"fromM": 1000, "toM": 2000, "road": "FM 1"}
+        self.assertEqual(self.run_it([], self.last(1, [w], built="b0"))["routes"]["a"], [])
+        self.assertEqual(C.remember({}, self.last(1, [w]), {}, self.NOW)["routes"], {})
+
+    def test_failed_check_keeps_the_old_date(self):
+        last = self.last(1, [{"fromM": 1000, "toM": 2000, "road": "FM 1"}])
+        doc = C.remember({}, last, {"a": "b1"}, self.NOW)
+        self.assertEqual(doc["checkedAt"], last["checkedAt"])
+        self.assertEqual(len(doc["routes"]["a"]), 1)
+        self.assertIsNone(C.remember({}, None, {"a": "b1"}, self.NOW)["checkedAt"])
+
+    def test_first_format_without_dates_is_read(self):
+        last = {"checkedAt": "2026-12-12T05:28:52+00:00", "routes": {"a": [{"fromM": 1000, "toM": 2000, "road": "FM 1"}]}}
+        self.assertEqual(self.run_it([], last)["routes"]["a"][0]["seenAt"], "2026-12-12T05:28:52+00:00")
 
 
 if __name__ == "__main__":
