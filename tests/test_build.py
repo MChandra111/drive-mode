@@ -1,6 +1,7 @@
 """Run with: python3 -m unittest discover tests"""
 import json
 import math
+import os
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import build_loops as B  # noqa: E402
 
+os.environ.pop("DRIVE_MODE_HOME", None)  # set on the owner's PC: tests never use the real one
 START = (-97.12, 34.50)
 DLNG = 1 / (111320 * math.cos(math.radians(34.5)))
 DLAT = 1 / 110574
@@ -476,6 +478,80 @@ class WaypointLoopTests(unittest.TestCase):
         town = [{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 999}]
         self.assertLessEqual(B.twisty_score(wiggle + straight, town), 2)
 
+    @staticmethod
+    def wiggle(length_m, x0=0, y0=0):
+        return [[START[0] + (x0 + x) * DLNG, START[1] + (y0 + 40 * math.sin(x / 400 * 2 * math.pi)) * DLAT] for x in range(0, length_m + 1, 10)]
+
+    def test_drive_curves_one_twisty_bit_cannot_carry_a_straight_drive(self):
+        even = B.drive_curves(self.wiggle(16000))
+        self.assertEqual(even[0], 5)
+        self.assertAlmostEqual(even[1], B.MILE_CAP_DEG, delta=12)  # every mile is at the limit
+        box = self.wiggle(3200) + [[START[0] + x * DLNG, START[1]] for x in range(3300, 32000, 100)]
+        self.assertGreaterEqual(B.bend_per_mile(box), 35)  # the plain average still calls it curvy
+        self.assertEqual(B.drive_curves(box)[0], 1)
+        self.assertLess(B.drive_curves(box)[2], 3.2)
+
+    def test_drive_curves_camps_count_a_quarter_and_town_and_repeats_not_at_all(self):
+        road = self.wiggle(16000)
+        full = B.drive_curves(road)
+        total = B.line_length(road)
+        raw = B.bend_per_mile(road)
+        camp = B.drive_curves(road, camps=[[0, total]])
+        self.assertAlmostEqual(camp[1], min(raw * B.CAMP_WEIGHT, B.MILE_CAP_DEG), delta=8)
+        back = B.drive_curves(road, repeats=[[total / 2, total]])
+        self.assertAlmostEqual(back[1], full[1] / 2, delta=8)
+        self.assertAlmostEqual(back[2], full[2] / 2, delta=0.6)
+        mixed = road + [[START[0] + x * DLNG, START[1]] for x in range(16100, 26000, 100)]
+        self.assertLess(B.drive_curves(mixed, urban=[[0, total]])[1], 5)  # bends in town don't count
+
+    def test_campground_roads_are_found_but_highways_are_not(self):
+        line = path([(20000, 0, 200)])
+        camp = lambda x, **t: {"type": "node", "lon": xy(x, 100)[0], "lat": xy(x, 100)[1], "tags": {"tourism": "camp_site", **t}}
+        turns = [{"d": 4000, "roads": ["Park Rd-20"]}, {"d": 8000, "roads": ["FM-84"]}, {"d": 14000, "street": "Lake Rd"}]
+        boxes = B.camp_boxes([camp(x) for x in (4500, 5500, 6500, 9000, 10000, 18000)] + [camp(15000, backcountry="yes")])
+        spans = B.camp_spans(line, turns, boxes)
+        self.assertEqual(len(spans), 2, spans)
+        self.assertEqual(spans[0], [4000, 8000])               # mostly campsites: the whole park road
+        self.assertAlmostEqual(spans[1][0], 17600, delta=80)   # one site on a long road: just the bit beside it
+        self.assertAlmostEqual(spans[1][1], 18400, delta=80)
+        mobile = {"type": "way", "bounds": {"minlon": START[0], "minlat": START[1], "maxlon": START[0] + .01, "maxlat": START[1] + .01},
+                  "tags": {"tourism": "caravan_site", "name": "Anna Mobile Home Park"}}
+        self.assertEqual(B.camp_boxes([mobile]), [])
+
+    def test_limits_are_dropped_on_campground_roads(self):
+        self.assertEqual(B.outside([[0, 1000, 60], [1000, 3000, 70]], [[500, 2000]]), [[0, 500, 60], [2000, 3000, 70]])
+
+    def test_old_ratings_are_rescored_from_the_saved_route_once(self):
+        with TempRepo():
+            road = self.wiggle(16000)
+            loop = {"id": "loop-a", "start": list(START), "via": [], "routeBuilt": True, "twisty": 2}
+            loop["buildKey"] = B.build_key(loop)
+            B.ROUTES_DIR.mkdir(parents=True)
+            f = B.ROUTES_DIR / "loop-a.json"
+            f.write_text(json.dumps({"id": "loop-a", "coords": road, "instructions": [], "spurs": [], "limits": [[0, 16000, 55]]}))
+            calls, down = [], [True]
+
+            def fetch(url, body=None):
+                calls.append(url)
+                if "interpreter" in url:
+                    if down[0]:
+                        raise RuntimeError("busy")
+                    return {"elements": []}
+                self.assertTrue(body["supportingPoints"])
+                return tt_route(road, sections=[{"sectionType": "URBAN", "startPointIndex": 0, "endPointIndex": 100}])
+            quiet = lambda *_: None
+            self.assertEqual(B.fill_curves([loop], "KEY", fetch, quiet), (0, 1))
+            self.assertEqual(loop["twisty"], 2)  # couldn't ask about campgrounds: the old rating stays
+            down[0] = False
+            self.assertEqual(B.fill_curves([loop], "KEY", fetch, quiet), (1, 0))  # the town answer was saved
+            self.assertEqual((loop["twisty"], loop["curvesKey"]), (5, B.CURVES_VERSION))
+            saved = json.loads(f.read_text())
+            self.assertEqual(saved["camps"], [])
+            self.assertAlmostEqual(saved["town"][0][1], B.line_length(road[:101]), delta=60)
+            seen = len(calls)
+            self.assertEqual(B.fill_curves([loop], "KEY", fetch, quiet), (0, 0))
+            self.assertEqual(len(calls), seen)
+
     def test_speed_limits_in_mph_merged_by_stretch(self):
         coords = path([(5000, 0, 50)])  # 100 m between points
         secs = [{"sectionType": "SPEED_LIMIT", "startPointIndex": 0, "endPointIndex": 10, "maxSpeedLimitInKmh": 56},
@@ -636,7 +712,7 @@ class StretchTests(unittest.TestCase):
                 return {"routes": [{"summary": {"lengthInMeters": 50000, "travelTimeInSeconds": 1800}}]}
             return tt_route(coords)
         loop = self._stretch()
-        with mock.patch.object(B, "twisty_score", return_value=5):
+        with mock.patch.object(B, "drive_curves", return_value=(5, 70.0, 8.0)):
             rd, warn = B.build_one(loop, "KEY", home=home, extra={}, fetch=fetch, log=lambda *_: None)
         return loop, rd, warn, calls
 
@@ -663,7 +739,7 @@ class StretchTests(unittest.TestCase):
         def fetch(url, body=None):
             return tt_route(path([(20000, 0, 200)]))
         loop = self._stretch()
-        with mock.patch.object(B, "twisty_score", return_value=3):
+        with mock.patch.object(B, "drive_curves", return_value=(3, 35.0, 4.0)):
             _, warn = B.build_one(loop, "KEY", home=None, extra={}, fetch=fetch, log=lambda *_: None)
         self.assertFalse(loop["qualifies"])
         self.assertTrue(any("Curves 3" in w for w in warn), warn)
@@ -870,7 +946,7 @@ class ApproachTests(unittest.TestCase):
     def test_pending_retimes_old_drives_once_without_rebuilding(self):
         with TempRepo():
             loop = {"id": "loop-a", "order": 1, "name": "A", "startName": "A", "start": list(START), "via": [[-97.06, 34.49]],
-                    "approachMin": 95, "loopMin": 44, "loopMi": 24, "routeBuilt": True, "stops": [], "warnings": []}
+                    "approachMin": 95, "loopMin": 44, "loopMi": 24, "routeBuilt": True, "stops": [], "curvesKey": B.CURVES_VERSION, "warnings": []}
             loop["buildKey"] = B.build_key(loop)
             B.ROUTES_DIR.mkdir(parents=True)
             (B.ROUTES_DIR / "loop-a.json").write_text(json.dumps({"id": "loop-a", "coords": [list(START)], "food": []}))

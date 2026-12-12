@@ -49,8 +49,8 @@ from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_loops import (OVERPASS, SEQUENCE_GAP_M, STOP_JUNK_NAME, STOP_RANK, STOP_TAG_FILTERS, TWISTY_STEPS,  # noqa: E402
-                         bend_totals, bends, haversine, line_length, resample, stop_big_enough, stop_kind,
+from build_loops import (CAMP_LEG_SHARE, CAMP_NEAR_M, CAMP_QUERY, CAMP_WEIGHT, HIGHWAY_NO, OVERPASS, SEQUENCE_GAP_M, STOP_JUNK_NAME, STOP_RANK, STOP_TAG_FILTERS, TWISTY_STEPS,  # noqa: E402
+                         bend_totals, bends, camp_boxes, haversine, line_length, resample, stop_big_enough, stop_kind,
                          stop_label, thin)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -195,6 +195,29 @@ def stops_query(t, margin=0.012):
     w, s, e, n = t
     b = f"({s - margin:.4f},{w - margin:.4f},{n + margin:.4f},{e + margin:.4f})"
     return "[out:json][timeout:180];(" + "".join(f"nwr{f}{b};" for f in STOP_TAG_FILTERS) + ");out geom;"
+
+
+def camps_query(t, margin=0.006):
+    """Campsites and RV parks in a tile plus ~600 m round it."""
+    w, s, e, n = t
+    return (f"[out:json][timeout:180];{CAMP_QUERY}({s - margin:.4f},{w - margin:.4f},{n + margin:.4f},{e + margin:.4f});out bb;")
+
+
+def camp_share(sec, boxes, step=SAMPLE_M):
+    """Share of a section by campsites (within CAMP_NEAR_M). Numbered highways are through roads: 0.
+    A road mostly lined with them counts whole, like the builder's camp_spans."""
+    if any(HIGHWAY_NO.match(r.strip()) for n in sec.get("names", []) for r in re.split(r"[();]", n)):
+        return 0.0
+    c = sec["coords"]
+    x0, x1 = min(p[0] for p in c) - 0.006, max(p[0] for p in c) + 0.006
+    y0, y1 = min(p[1] for p in c) - 0.006, max(p[1] for p in c) + 0.006
+    close = [b for b in boxes if b[0] <= x1 and b[2] >= x0 and b[1] <= y1 and b[3] >= y0]
+    if not close:
+        return 0.0
+    pts = [p for p, _, _ in resample(c, step)]
+    on = sum(any(haversine(p, (min(max(p[0], w), e), min(max(p[1], s), n))) <= CAMP_NEAR_M for w, s, e, n in close) for p in pts)
+    share = on / len(pts)
+    return 1.0 if share >= CAMP_LEG_SHARE else share
 
 
 def compact_stops(data):
@@ -869,13 +892,14 @@ def curves_rating(deg_per_mile):
     return 1 + sum(deg_per_mile >= t for t in TWISTY_STEPS)
 
 
-def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None, trees=None, stops=None):
+def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None, trees=None, stops=None, camps=None):
     """Add measures to a section dict: miles, degPerMi, curves (1-5), curvyMi, longestRunMi,
     wooded (0-1: share with trees alongside from `trees`, a TreeCover, else share in OSM `woods`),
     hillsFtPerMi, reliefFt, sideStreetsPerMi (residential streets joining it: a maze signal),
     townJunctions (road junctions nearby: a town signal), builtUp (0-1: built-up share of the land
     within BUILT_RADIUS_M, from `trees`: the other town signal), stops (names of parks, lakes, viewpoints
-    and marinas within STOPS_NEAR_M, from `stops`, a StopsIndex)."""
+    and marinas within STOPS_NEAR_M, from `stops`, a StopsIndex), campRoad (0-1: share on a campground road,
+    from `camps`, the campsites' boxes)."""
     c = sec["coords"]
     m = line_length(c)
     deg, miles = bend_totals(c)
@@ -896,6 +920,7 @@ def score_section(sec, woods=None, terrain=None, side_nodes=None, town_grid=None
     if side_nodes is not None and m > 0:
         sec["sideStreetsPerMi"] = round(sum(n in side_nodes for n in sec.get("nodes", [])) / (m / 1609.344), 1)
     sec["stops"] = stops_near(c, stops) if stops is not None else None
+    sec["campRoad"] = round(camp_share(sec, camps), 2) if camps is not None else None
     sec["hillsFtPerMi"] = sec["reliefFt"] = None
     if terrain and m > 0:
         els = [terrain.elevation(*p) for p, _, _ in resample(c, SAMPLE_M)]
@@ -914,16 +939,18 @@ def rank_score(sec, mode="loops"):
     for every MAZE_HALF_PER_MI more. Town roads are divided the same way, on two signals: many road
     junctions nearby, and built-up land within a few km (which catches leafy lakeside streets in
     town that have few junctions because the lake fills half the map). Interesting stops nearby (a state
-    park, a lake, a viewpoint) add a small bonus, well below woods and hills: the drive comes first."""
+    park, a lake, a viewpoint) add a small bonus, well below woods and hills: the drive comes first. A campground
+    road's curves count CAMP_WEIGHT as much (slow, with tents, RVs and park traffic) and it gets no stops bonus."""
     twist = min(sec["degPerMi"] / TWIST_FULL_DEG_MI, 1.5) * min(sec["miles"] / TRUST_MI, 1.0)
     run = min(sec["longestRunMi"] / RUN_FULL_MI, 1.0)
-    curve = W_TWIST * twist + W_RUN * run
+    camp = sec.get("campRoad") or 0.0
+    curve = (W_TWIST * twist + W_RUN * run) * (1 - (1 - CAMP_WEIGHT) * camp)
     wooded = sec.get("wooded") or 0.0
     hills = min((sec.get("hillsFtPerMi") or 0.0) / HILLS_FULL_FT_MI, 1.0)
     maze = max(0.0, (sec.get("sideStreetsPerMi") or 0.0) - MAZE_FREE_PER_MI) / MAZE_HALF_PER_MI
     town = max(0.0, (sec.get("townJunctions") or 0.0) - TOWN_FREE) / TOWN_HALF
     town += max(0.0, (sec.get("builtUp") or 0.0) - BUILT_FREE) / BUILT_HALF
-    stops = min(len(sec.get("stops") or ()) / STOPS_FULL, 1.0)
+    stops = min(len(sec.get("stops") or ()) / STOPS_FULL, 1.0) * (1 - camp)
     return round(curve * (1 + W_WOODED * wooded + W_HILLS[mode] * hills + W_STOPS * stops) / 2 ** (maze + town), 3)
 
 
@@ -1088,6 +1115,10 @@ def main(argv=None):
         stops = StopsIndex([el for t in ts for el in
                             cached_tile("stops", t, stops_query(t), a.refresh, compact=compact_stops)["elements"]])
         print(f"{len(stops.stops)} interesting stops (parks, lakes, viewpoints, marinas)")
+    camps = None
+    if not a.no_stops:
+        camps = camp_boxes([el for t in ts for el in cached_tile("camps", t, camps_query(t), a.refresh)["elements"]])
+        print(f"{len(camps)} campsites and RV parks")
     terrain = None
     if not a.no_terrain:
         terrain = Terrain()
@@ -1099,10 +1130,10 @@ def main(argv=None):
             terrain = None
     for k, s in enumerate(secs):
         try:
-            score_section(s, woods, terrain, side_nodes, town_grid, trees, stops)
+            score_section(s, woods, terrain, side_nodes, town_grid, trees, stops, camps)
         except (RuntimeError, ValueError, OSError) as e:  # a terrain or tree-cover tile we couldn't get
             print(f"  section {k}: no terrain/trees ({e})")
-            score_section(s, woods, None, side_nodes, town_grid, None, stops)
+            score_section(s, woods, None, side_nodes, town_grid, None, stops, camps)
         s["score"] = rank_score(s, a.mode)
     secs.sort(key=lambda s: -s["score"])
 
