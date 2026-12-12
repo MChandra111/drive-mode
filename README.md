@@ -82,7 +82,7 @@ A few of the more interesting problems:
 
 - **Map matching on loops that cross themselves.** A GPS fix near an intersection the loop passes twice could match either pass. The matcher searches forward from your last position and uses your direction of travel to pick the right one.
 - **Finding out-and-backs from geometry alone.** The route is resampled every 25 m and indexed in a spatial grid. Points that sit close together but face opposite directions mark a stretch driven both ways, including on divided roads where the two carriageways are 25–35 m apart.
-- **Rating curviness.** The road is split into individual bends (measured over 60 m chords so GPS noise doesn't count), and only bends that come in sequences, within 300 m of another, add up. A straight road with the odd dogleg scores low however long it is; sharp junction corners and town streets are left out too, so a grid of farm roads doesn't score as "twisty".
+- **Rating curviness.** The road is split into individual bends (measured over 60 m chords so GPS noise doesn't count), and only bends that come in sequences, within 300 m of another, add up. A straight road with the odd dogleg scores low however long it is; sharp junction corners and town streets are left out too, so a grid of farm roads doesn't score as "twisty". Each mile can only add so much, so one knot of bends can't carry a long straight loop, and slow campground roads count for a quarter.
 - **Smooth motion from once-a-second GPS.** The arrow is interpolated *along the route* every frame rather than in a straight line between fixes, so it follows curves instead of cutting them.
 
 ## Tech stack

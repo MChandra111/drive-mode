@@ -218,13 +218,14 @@ class Area:
             return D.cached_tile(kind, t, q, log=log, compact=compact)
         tile = tile or cached
         self.bbox = bbox
-        ways, side_ids, stop_els = {}, set(), []
+        ways, side_ids, stop_els, camp_els = {}, set(), [], []
         for t in D.tiles(bbox):
             for el in tile("roads", t, D.roads_query(t))["elements"]:
                 if el["type"] == "way":
                     ways[el["id"]] = el
             side_ids |= {el["id"] for el in tile("sidestreets", t, D.side_streets_query(t))["elements"]}
             stop_els += tile("stops", t, D.stops_query(t), compact=D.compact_stops)["elements"]
+            camp_els += tile("camps", t, D.camps_query(t))["elements"]
         self.secs = D.split_sections(list(ways.values()))
         self.town_grid = D.junction_grid(self.secs)
         self.side_nodes = side_ids
@@ -240,6 +241,7 @@ class Area:
                 ends[n] = ends.get(n, 0) + 1
         self.end_count = ends
         self.stops = D.StopsIndex(stop_els)
+        self.camps = D.camp_boxes(camp_els)
         self._road_pts = None
 
     def road_pts(self):
@@ -300,6 +302,8 @@ def flags(sec):
         town.append(f"{sec['townJunctions']:.0f} junctions nearby")
     if town:
         out.append("town / built-up (" + ", ".join(town) + ")")
+    if (sec.get("campRoad") or 0) >= 0.5:
+        out.append("campground road")
     w, h = sec.get("wooded"), sec.get("hillsFtPerMi")
     if w is not None and h is not None and w < OPEN_WOODED and h < FLAT_FT_MI:
         out.append(f"open and flat ({w * 100:.0f}% wooded, {h:.0f} ft/mi)")
@@ -314,8 +318,8 @@ def score_route(route, area, trees=None, terrain=None, mode="loops"):
         c = section_coords(coords, s["fromM"], s["toM"])
         if len(c) < 2:
             continue
-        sec = D.score_section({"coords": c}, terrain=terrain, town_grid=area.town_grid, trees=trees,
-                              stops=area.stops)
+        sec = D.score_section({"coords": c, "names": [n for n in (s["road"], *s["names"]) if n]}, terrain=terrain, town_grid=area.town_grid, trees=trees,
+                              stops=area.stops, camps=area.camps)
         miles = max(sec["miles"], 0.01)
         sec.update({k: s[k] for k in ("road", "names", "fromM", "toM", "turns")})
         if "part" in s:
@@ -385,7 +389,7 @@ def candidates(area, route_coords, trees=None, terrain=None, mode="loops", min_s
             continue
         if on_route_share(s["coords"], route_pts) >= CAND_ON_ROUTE:
             continue
-        sec = D.score_section(dict(s), None, terrain, area.side_nodes, area.town_grid, trees, area.stops)
+        sec = D.score_section(dict(s), None, terrain, area.side_nodes, area.town_grid, trees, area.stops, area.camps)
         sec["score"] = D.rank_score(sec, mode)
         if sec["score"] >= min_score:
             sec["deadEnd"] = area.dead_end(s)

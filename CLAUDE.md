@@ -29,7 +29,7 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 - Preview a drive: `#/drive/<id>[/rev]/sim` (15× speed, `SIM_X` in app.js).
 
 ## Rules that have bitten us
-- Bump `BUILD_VERSION` in build_loops.py when route logic or scoring changes, or `--pending` won't rebuild existing routes. A full rebuild costs ~100–150 TomTom requests (free tier: 2,500/day).
+- Bump `BUILD_VERSION` in build_loops.py when route logic changes (for a drive's Curves bump `CURVES_VERSION` instead), or `--pending` won't rebuild existing routes. A full rebuild costs ~100–150 TomTom requests (free tier: 2,500/day).
 - Bump `VERSION` in `sw.js` when app files change.
 - Write files with LF line endings. Rewrite `loops.json` as `json.dumps(doc, indent=1, ensure_ascii=False) + "\n"` or the diff explodes.
 - Never send the owner's home location (or anything derived from it) to an outside service, and don't write it into files or chat. It lives only in `DRIVE_MODE_HOME` (GitHub secret, and a Windows user variable on the owner's PC); examples and tests use downtown Dallas. Approach times come from the build (run in Actions with the secret). One exception, agreed by the owner (Dec 2026): the app on their phone sends its current position to routing.openstreetmap.de once per drive started away from the start (`js/lead.js`). Nothing else may; test it with made-up positions.
@@ -37,7 +37,8 @@ Curated curvy-road loops and stretches around North Texas / southern Oklahoma, w
 - `gh` is at `/c/Program Files/GitHub CLI/gh.exe`.
 
 ## Route quality, as built today
-- **Curves (1–5):** `bends()` splits the road into bends over 60 m chords, sharp junction corners masked; `bend_totals()` counts only bends within `SEQUENCE_GAP_M` (300 m) of another; `TWISTY_STEPS` (20, 35, 50, 80) deg/mi. Town sections excluded.
+- **Curves (1–5):** `bends()` splits the road into bends over 60 m chords, sharp junction corners masked; `bend_totals()` counts only bends within `SEQUENCE_GAP_M` (300 m) of another; `TWISTY_STEPS` (20, 35, 50, 80) deg/mi: the plain scale for one road or section (discovery, ratings, the out-and-back rules).
+- **A drive's Curves** uses `drive_curves()` instead, with its own `DRIVE_STEPS` (20, 30, 40, 60): town left out, no mile adds more than `MILE_CAP_DEG` (120), an out-and-back's bends count once, bends on campground roads (`camp_spans()`, numbered highways exempt) count a quarter. It also sets `curvyMi` for the card. Bump `CURVES_VERSION`, not `BUILD_VERSION`, to re-score: `fill_curves()` works from the saved routes (`town` and `camps` in the route file), no rerouting.
 - **No U-turns / jogs:** `uturns()` finds out-and-backs (`find_spurs`, pieces merged), TomTom U-turn steps and jogs (route leaves a road and rejoins it); `_uturn_moves` moves the stop to blame, keeps curvy or scenic out-and-backs; `avoid_uturns` reroutes up to 3 times. Per-loop `keepOutAndBack` / `cutOutAndBack` in `loops.json` override.
 
 ## Working with the owner

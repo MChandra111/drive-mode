@@ -219,6 +219,16 @@ class Scoring(unittest.TestCase):
         straight_woods = dict(woods, degPerMi=5.0, longestRunMi=0.0)
         self.assertLess(D.rank_score(straight_woods), D.rank_score(farm))
 
+    def test_campground_roads_rank_below_the_same_road_without_campsites(self):
+        box = lambda x: (*xy(x, 100), *xy(x, 100))
+        sec = lambda name: {"coords": wiggly(3000), "names": [name]}
+        camps = [box(x) for x in (500, 1300, 2100)]
+        self.assertEqual(D.camp_share(sec("Park Road 20 (PR 20)"), camps), 1.0)
+        self.assertEqual(D.camp_share(sec("Lake Road (FM 84)"), camps), 0.0)  # a through road
+        self.assertEqual(D.camp_share(sec("Park Road 20"), [box(20000)]), 0.0)
+        base = {"miles": 2.0, "degPerMi": 150.0, "longestRunMi": 1.5, "wooded": 0.0, "hillsFtPerMi": 0.0}
+        self.assertAlmostEqual(D.rank_score(dict(base, campRoad=1.0, stops=["a", "b", "c"])), D.rank_score(base) * D.CAMP_WEIGHT, delta=0.01)
+
     def test_subdivision_collector_ranks_below_country_road(self):
         base = {"miles": 2.0, "degPerMi": 150.0, "longestRunMi": 1.5, "wooded": 0.0, "hillsFtPerMi": 40.0}
         country = dict(base, sideStreetsPerMi=1.0)
