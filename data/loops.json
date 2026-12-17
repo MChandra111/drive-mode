@@ -1717,7 +1717,8 @@
    "approachMin": 175,
    "approachKey": 2,
    "approachEndMin": 140,
-   "warnings": []
+   "warnings": [],
+   "curvesKey": 2
   }
  ]
 }
