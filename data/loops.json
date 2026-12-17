@@ -1809,6 +1809,61 @@
     "drives ~1.9 km out and back (via #1), kept: you asked to keep it",
     "drives ~7.8 km out and back (via #8), kept: you asked to keep it"
    ]
+  },
+  {
+   "id": "trip-lake-murray-arbuckles",
+   "isLoop": false,
+   "dayTrip": true,
+   "routeType": "fastest",
+   "allowMotorways": true,
+   "allowRepeats": true,
+   "order": 114,
+   "name": "Lake Murray & the Arbuckles (day trip)",
+   "startName": "OK 77S at I-35, south of Ardmore",
+   "endName": "Sulphur, OK",
+   "start": [
+    -97.14,
+    34.0712
+   ],
+   "via": [
+    [
+     -97.042,
+     34.0455
+    ],
+    [
+     -97.0312,
+     34.1141
+    ],
+    [
+     -97.1401,
+     34.4209
+    ],
+    [
+     -97.11345,
+     34.42922
+    ],
+    [
+     -97.0517,
+     34.4007
+    ],
+    [
+     -97.06706,
+     34.44376
+    ],
+    [
+     -96.95036,
+     34.504248
+    ]
+   ],
+   "end": [
+    -96.9688,
+    34.5063
+   ],
+   "keepOutAndBack": [
+    4,
+    7
+   ],
+   "blurb": "The curvy half of southern Oklahoma without the long straight in between: OK 77S through Lake Murray State Park past Tucker Tower, I-35 north past Ardmore, then US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district. Ends in Sulphur."
   }
  ]
 }
