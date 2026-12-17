@@ -1605,6 +1605,64 @@
     7
    ],
    "blurb": "A whole day out: north on US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district, then west on OK 7 and one exit of I-44 to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
+   "schedule": [
+    [
+     "6:45 am",
+     "Leave home, full tank"
+    ],
+    [
+     "8:10",
+     "Fuel: Murphy Express, Ardmore (I-35 exit 33)"
+    ],
+    [
+     "8:35",
+     "Start at the US 77 overlook: look down on the canyon"
+    ],
+    [
+     "8:40–9:40",
+     "Turner Falls Park"
+    ],
+    [
+     "9:40",
+     "OK 77D High Rd, Kay Starr Trail to Dougherty, OK 110"
+    ],
+    [
+     "10:15–11:05",
+     "Chickasaw: Little Niagara, Travertine Nature Center"
+    ],
+    [
+     "11:10–11:55",
+     "Lunch in Sulphur"
+    ],
+    [
+     "11:55–1:50",
+     "OK 7 west to Lawton, one exit of I-44"
+    ],
+    [
+     "1:55–2:20",
+     "Medicine Park"
+    ],
+    [
+     "2:20–2:50",
+     "Mount Scott, 20 minutes at the top"
+    ],
+    [
+     "2:50–3:20",
+     "OK 49 across the Wichita Mountains refuge"
+    ],
+    [
+     "3:40",
+     "End: Murphy USA, Lawton. Fill up"
+    ],
+    [
+     "5:25",
+     "Sunset, on I-44 by then"
+    ],
+    [
+     "6:30 pm",
+     "Home"
+    ]
+   ],
    "routeBuilt": true,
    "twisty": 1,
    "curvyMi": 27.7,
@@ -1690,6 +1748,60 @@
     5
    ],
    "blurb": "A whole day in the Ouachitas: the Talimena Scenic Drive end to end on the ridge (OK 1 and AR 88) past the vistas and Queen Wilhelmina State Park, fuel in Mena, back west under Rich Mountain on AR 8 and OK 63, then US 259 south through the Ouachita National Forest to Hochatown and OK 259A through Beavers Bend. Ends at the Murphy USA in Idabel.",
+   "schedule": [
+    [
+     "5:30 am",
+     "Leave home, full tank"
+    ],
+    [
+     "6:30",
+     "Fuel: Murphy USA, Durant. Top up and coffee"
+    ],
+    [
+     "8:40",
+     "Start on OK 1 at Talimena State Park"
+    ],
+    [
+     "8:40–10:00",
+     "Talimena Scenic Drive along the ridge, two or three vistas"
+    ],
+    [
+     "10:00–10:45",
+     "Queen Wilhelmina State Park: the lodge and the view"
+    ],
+    [
+     "10:45",
+     "AR 88 down the mountain into Mena"
+    ],
+    [
+     "11:00",
+     "Fuel: Murphy USA, Mena"
+    ],
+    [
+     "11:15–11:50",
+     "AR 8 and OK 63 west to Big Cedar"
+    ],
+    [
+     "11:50–12:45",
+     "US 259 south through the Ouachita National Forest"
+    ],
+    [
+     "12:45–1:30",
+     "Lunch in Hochatown"
+    ],
+    [
+     "1:35–2:25",
+     "OK 259A through Beavers Bend, Forest Heritage Center"
+    ],
+    [
+     "2:45",
+     "End: Murphy USA, Idabel. Fill up"
+    ],
+    [
+     "5:15 pm",
+     "Home, about sunset"
+    ]
+   ],
    "twisty": 4,
    "curvyMi": 58.5,
    "loopMin": 192,
@@ -1777,6 +1889,48 @@
     8
    ],
    "blurb": "A day in the East Texas pines, the near corner of the Texas Forest Trail: SH 49 to Daingerfield State Park, SH 11 and SH 49 through Hughes Springs to Avinger, SH 155 to FM 729 along the north shore of Lake O' the Pines, FM 1969 and SH 49 into Jefferson, then FM 134 and FM 2198 to Caddo Lake at Uncertain and back, and SH 43 to Marshall. Ends at the Murphy USA in Marshall.",
+   "schedule": [
+    [
+     "7:00 am",
+     "Leave home"
+    ],
+    [
+     "8:50",
+     "Fuel: Murphy USA, Mount Pleasant. Fill up"
+    ],
+    [
+     "9:10",
+     "Start on SH 49 southeast of Mount Pleasant"
+    ],
+    [
+     "9:25–10:10",
+     "Daingerfield State Park"
+    ],
+    [
+     "10:35",
+     "FM 729 along Lake O' the Pines, then FM 1969"
+    ],
+    [
+     "11:05–1:00",
+     "Jefferson: lunch and the historic district"
+    ],
+    [
+     "1:20–2:30",
+     "Caddo Lake at Uncertain: swamp boat tour or the waterfront"
+    ],
+    [
+     "2:55",
+     "End: Murphy USA, Marshall. Fill up"
+    ],
+    [
+     "5:25",
+     "Sunset, on I-20 by then"
+    ],
+    [
+     "5:35 pm",
+     "Home"
+    ]
+   ],
    "twisty": 1,
    "curvyMi": 11.7,
    "curvesKey": 2,
@@ -1864,6 +2018,52 @@
     7
    ],
    "blurb": "The curvy half of southern Oklahoma without the long straight in between: OK 77S through Lake Murray State Park past Tucker Tower, I-35 north past Ardmore, then US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district. Ends in Sulphur.",
+   "schedule": [
+    [
+     "7:40 am",
+     "Leave home, full tank"
+    ],
+    [
+     "9:05",
+     "Start on OK 77S at I-35 exit 24"
+    ],
+    [
+     "9:15–10:00",
+     "Tucker Tower, Lake Murray (park parking fee)"
+    ],
+    [
+     "10:20",
+     "Fuel: Murphy Express, Ardmore (I-35 exit 33)"
+    ],
+    [
+     "10:45",
+     "US 77 overlook: look down on the canyon"
+    ],
+    [
+     "10:50–11:50",
+     "Turner Falls Park"
+    ],
+    [
+     "11:55",
+     "OK 77D High Rd, Kay Starr Trail to Dougherty, OK 110"
+    ],
+    [
+     "12:45–1:30",
+     "Lunch in Sulphur"
+    ],
+    [
+     "1:35–2:35",
+     "Chickasaw: Little Niagara, Travertine Nature Center"
+    ],
+    [
+     "2:40",
+     "End in Sulphur"
+    ],
+    [
+     "4:40 pm",
+     "Home, before sunset"
+    ]
+   ],
    "twisty": 4,
    "curvyMi": 29.1,
    "curvesKey": 2,
