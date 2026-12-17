@@ -72,6 +72,9 @@ A stretch is one road you drive end to end, in either direction. Add it to `data
 ### Adding or editing a waypoint loop
 Edit `data/loops.json` (coordinates are `[lng, lat]`). Give it a unique `id`, a `start`, 2 to 4 `via` points along the good roads, and a `blurb`. Then push.
 
+### A day trip
+A whole day out that is longer than a loop: add `"dayTrip": true`. Drives are expected to take 30–165 minutes; a day trip may take up to 8 hours (`DAY_TRIP_MAX`) without a build warning, the app's drive-length slider never hides it, and its card says **Day trip**. One that ends somewhere else (`"isLoop": false` plus an `end` and `endName`) is timed from home at both ends, so the whole-trip time includes the drive home from the far end. Add `"routeType": "fastest"` when the good roads are far apart: put via points on every road you want, and TomTom takes the plain highway between them instead of zigzagging over county roads looking for bends (its "thrilling" mode, the default). Mark the out-and-backs and short detours you mean to drive (a summit road, a loop through a town or park) in `keepOutAndBack`, or the U-turn and jog rules move those pins back onto the highway.
+
 ## 3. Set up the iPhone
 
 1. Open the site in **Safari**, then Share → **Add to Home Screen**. Always launch it from that icon.

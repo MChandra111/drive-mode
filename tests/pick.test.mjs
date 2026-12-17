@@ -64,3 +64,15 @@ test("reason line", () => {
   const [q] = P.rankPicks([loop("a", 20, 40, 4)], { now: NOW, budgetMin: 120, sunset: null, allowDark: true, lastDriven: { a: NOW - 60 * DAY } });
   assert.equal(P.pickReason(q, fmt), "Last driven Oct 3 · Curves 4 · home by 5:40 PM, after dark");
 });
+
+test("day trips: home from the far end, and the drive-length slider doesn't hide them", () => {
+  const trip = loop("d", 100, 300, 4, { dayTrip: true, approachEndMin: 170 });
+  assert.deepEqual(P.tripPlan(trip), { approach: 100, total: 570, rev: false });
+  assert.deepEqual(P.tripPlan(loop("d", 100, 300, 4, { dayTrip: true })), { approach: 100, total: 500, rev: false });
+  assert.equal(P.fitsLimits(trip, { loopMax: 60, approachMax: 120 }), true);
+  assert.equal(P.fitsLimits(trip, { loopMax: 60, approachMax: 90 }), false); // too far to the start
+  assert.equal(P.fitsLimits(loop("l", 100, 300, 4), { loopMax: 60, approachMax: 180 }), false);
+  assert.equal(P.fitsLimits(loop("l", 100, 300, 4), { loopMax: 180, approachMax: 180 }), true);
+  assert.equal(P.fitsLimits(loop("l", 184, 60, 4), { loopMax: 180, approachMax: 180 }), true);
+  assert.equal(P.fitsLimits(loop("l", 190, 60, 4), { loopMax: 180, approachMax: 180 }), false);
+});

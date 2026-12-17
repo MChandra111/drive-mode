@@ -1544,6 +1544,66 @@
    "warnings": [],
    "curvyMi": 6.5,
    "curvesKey": 2
+  },
+  {
+   "id": "trip-arbuckles-wichitas",
+   "isLoop": false,
+   "dayTrip": true,
+   "routeType": "fastest",
+   "order": 111,
+   "name": "Arbuckles to the Wichita Mountains (day trip)",
+   "startName": "Davis, OK",
+   "endName": "Lawton, OK",
+   "start": [
+    -97.13,
+    34.4872
+   ],
+   "via": [
+    [
+     -97.1401,
+     34.4209
+    ],
+    [
+     -97.0517,
+     34.4007
+    ],
+    [
+     -96.95036,
+     34.504248
+    ],
+    [
+     -97.6,
+     34.445
+    ],
+    [
+     -98.15,
+     34.5943
+    ],
+    [
+     -98.497835,
+     34.727485
+    ],
+    [
+     -98.532004,
+     34.744513
+    ],
+    [
+     -98.63275,
+     34.675
+    ]
+   ],
+   "end": [
+    -98.422846,
+    34.608514
+   ],
+   "keepOutAndBack": [
+    1,
+    3,
+    6,
+    7
+   ],
+   "blurb": "A whole day out: US 77 over the Arbuckles past Turner Falls to the overlook and back, the Scenic 77D to Dougherty, Chickasaw's Perimeter Road, then OK 7 west to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
+   "routeBuilt": false
   }
  ]
 }

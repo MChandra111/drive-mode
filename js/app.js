@@ -148,9 +148,10 @@ function oriented(l, rev) {
 }
 const dirPath = (l) => (l.rev ? `${l.id}/rev` : l.id);
 const nearEnd = (l) => Math.min(l.approachMin ?? Infinity, l.approachEndMin ?? Infinity);
-const wholeTrip = (l) => (isStretch(l) ? (Number.isFinite(nearEnd(l)) ? nearEnd(l) : 0) * 2 + l.loopMin * 2 : (l.approachMin ?? 0) * 2 + l.loopMin);
+const wholeTrip = (l) => (isStretch(l) ? (Number.isFinite(nearEnd(l)) ? nearEnd(l) : 0) * 2 + l.loopMin * 2
+  : (l.approachMin ?? 0) + l.loopMin + (l.dayTrip ? l.approachEndMin ?? l.approachMin ?? 0 : l.approachMin ?? 0));
 const isLoop = (l) => l.isLoop !== false;
-const kind = (l) => (isStretch(l) ? "Stretch" : isLoop(l) ? "Loop" : "One way");
+const kind = (l) => (isStretch(l) ? "Stretch" : l.dayTrip ? "Day trip" : isLoop(l) ? "Loop" : "One way");
 const what = (l) => (isStretch(l) ? "stretch" : isLoop(l) ? "loop" : "route");
 const twistyChip = (l) => (l.twisty ? `<span class="chip twisty" aria-label="Twistiness ${l.twisty} of 5" title="How twisty: ${l.twisty} of 5">Curves <i>${"●".repeat(l.twisty)}<s>${"●".repeat(5 - l.twisty)}</s></i></span>` : "");
 const curvyText = (l) => (l.curvyMi == null ? "" : l.curvyMi < 1 ? "Hardly any curvy miles" : `About ${Math.round(l.curvyMi)} of ${l.loopMi} mi curvy`);
@@ -297,7 +298,7 @@ function renderList() {
     const sort = settings.sort === "near" && !here ? "trip" : settings.sort;
     const pool = loops.filter((l) => (stretches ? isStretch(l) && l.qualifies !== false : !isStretch(l)));
     const fits = pool
-      .filter((l) => stretches || ((settings.loopMax >= 180 || l.loopMin <= settings.loopMax) && (l.approachMin ?? 0) <= (settings.approachMax >= 180 ? 185 : settings.approachMax)))
+      .filter((l) => stretches || PK.fitsLimits(l, settings))
       .filter((l) => !settings.hideDriven || !driveLog.driven(l.id))
       .sort((a, b) => bySort[sort](a, b) || a.order - b.order);
     const how = { trip: "sorted by whole-trip time", twisty: "curviest first", near: "nearest to you first" }[sort];

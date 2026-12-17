@@ -15,7 +15,16 @@ export function tripPlan(d) {
     return { approach: near, total: near * 2 + d.loopMin + (d.backMin ?? d.loopMin), rev };
   }
   if (d.approachMin == null || d.loopMin == null) return null;
-  return { approach: d.approachMin, total: d.approachMin * 2 + d.loopMin, rev: false };
+  // A one-way day trip comes home from its far end.
+  const home = d.dayTrip ? d.approachEndMin ?? d.approachMin : d.approachMin;
+  return { approach: d.approachMin, total: d.approachMin + d.loopMin + home, rev: false };
+}
+
+// The list's two sliders (180 = any). A day trip is long on purpose: the drive-length slider doesn't hide it.
+export const SLIDER_ANY = 180, APPROACH_CAP = 185;
+export function fitsLimits(d, { loopMax, approachMax }) {
+  const long = loopMax >= SLIDER_ANY || d.dayTrip || d.loopMin <= loopMax;
+  return long && (d.approachMin ?? 0) <= (approachMax >= SLIDER_ANY ? APPROACH_CAP : approachMax);
 }
 
 // 0 = never driven, 1 = not driven in RECENT_DAYS, 2 = driven recently.
