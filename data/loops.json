@@ -2149,7 +2149,11 @@
    "buildKey": "06e3ad1da427",
    "approachMin": 222,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Ouachita National Forest",
+    "Mena Lake"
+   ]
   },
   {
    "id": "loop-ar-cossatot",
@@ -2321,7 +2325,31 @@
     ]
    ],
    "area": "Spring, TX",
-   "blurb": "Rolling hill-country back roads west of Brenham. Old Mill Creek Rd and Happy Hollow Rd, then Old Burton Rd and FM 2679 up to FM 390 through Gay Hill. Back south on Kelm Rd, Old Gay Hill Rd, Mount Vernon Rd and Windy Acres Rd. Lots of short bends and dips, little traffic."
+   "blurb": "Rolling hill-country back roads west of Brenham. Old Mill Creek Rd and Happy Hollow Rd, then Old Burton Rd and FM 2679 up to FM 390 through Gay Hill. Back south on Kelm Rd, Old Gay Hill Rd, Mount Vernon Rd and Windy Acres Rd. Lots of short bends and dips, little traffic.",
+   "twisty": 4,
+   "curvyMi": 13.2,
+   "curvesKey": 2,
+   "loopMin": 45,
+   "loopMi": 28,
+   "roads": [
+    "Lange Lake Rd",
+    "Hummingbird Rd",
+    "Happy Hollow Rd",
+    "US-290 W",
+    "Old Burton Rd",
+    "Harrisburg Rd",
+    "FM-2679",
+    "FM-390"
+   ],
+   "stops": [
+    "Lange Lake"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:06:07+00:00",
+   "buildKey": "f83d8a142b83",
+   "approachMin": 215,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-spring-coldspring",
@@ -2363,7 +2391,32 @@
     ]
    ],
    "area": "Spring, TX",
-   "blurb": "Pine forest and hills in the Sam Houston National Forest. FM 224 north out of Coldspring is the twistiest stretch, then TX 156 and Snow Hill Rd, back down FM 946 and TX 156, and a wider sweep on FM 945 and TX 150 back into Coldspring."
+   "blurb": "Pine forest and hills in the Sam Houston National Forest. FM 224 north out of Coldspring is the twistiest stretch, then TX 156 and Snow Hill Rd, back down FM 946 and TX 156, and a wider sweep on FM 945 and TX 150 back into Coldspring.",
+   "twisty": 3,
+   "curvyMi": 12.5,
+   "curvesKey": 2,
+   "loopMin": 50,
+   "loopMi": 40,
+   "roads": [
+    "FM-224",
+    "TX-156",
+    "Snow Hill Rd",
+    "Snowhill Rd",
+    "FM-946",
+    "FM-945",
+    "TX-150",
+    "Revere Ln"
+   ],
+   "stops": [
+    "Lake Livingston",
+    "Sam Houston National Forest"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:08:01+00:00",
+   "buildKey": "f66ea3f88cdf",
+   "approachMin": 196,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-spring-anderson",
@@ -2413,7 +2466,25 @@
     ]
    ],
    "area": "Spring, TX",
-   "blurb": "Grimes County ranch land north of Navasota. TX 90 up through Anderson, FM 244 north, then FM 3090 all the way back south: a narrow farm road with a string of sharp corners and creek dips. Ends on FM 3455."
+   "blurb": "Grimes County ranch land north of Navasota. TX 90 up through Anderson, FM 244 north, then FM 3090 all the way back south: a narrow farm road with a string of sharp corners and creek dips. Ends on FM 3455.",
+   "twisty": 3,
+   "curvyMi": 9.0,
+   "curvesKey": 2,
+   "loopMin": 35,
+   "loopMi": 30,
+   "roads": [
+    "TX-90",
+    "FM-244",
+    "FM-3090",
+    "FM 3090 Rd",
+    "FM-3455"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:09:46+00:00",
+   "buildKey": "a4e9e5c6530b",
+   "approachMin": 184,
+   "approachKey": 2,
+   "warnings": []
   }
  ]
 }
