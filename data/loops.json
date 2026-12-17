@@ -1689,7 +1689,35 @@
    "keepOutAndBack": [
     5
    ],
-   "blurb": "A whole day in the Ouachitas: the Talimena Scenic Drive end to end on the ridge (OK 1 and AR 88) past the vistas and Queen Wilhelmina State Park, fuel in Mena, back west under Rich Mountain on AR 8 and OK 63, then US 259 south through the Ouachita National Forest to Hochatown and OK 259A through Beavers Bend. Ends at the Murphy USA in Idabel."
+   "blurb": "A whole day in the Ouachitas: the Talimena Scenic Drive end to end on the ridge (OK 1 and AR 88) past the vistas and Queen Wilhelmina State Park, fuel in Mena, back west under Rich Mountain on AR 8 and OK 63, then US 259 south through the Ouachita National Forest to Hochatown and OK 259A through Beavers Bend. Ends at the Murphy USA in Idabel.",
+   "twisty": 4,
+   "curvyMi": 58.5,
+   "loopMin": 192,
+   "loopMi": 157,
+   "roads": [
+    "OK-1",
+    "US-59 N",
+    "N Cherry St",
+    "Wagoner St",
+    "Pickering Ave",
+    "E Janssen Ave",
+    "AR-8",
+    "US-259 S"
+   ],
+   "stops": [
+    "Winding Stair Mountain National Recreation Area",
+    "Upper Kiamichi River Wilderness",
+    "Queen Wilhelmina State Park",
+    "Ouachita National Forest",
+    "Hochatown State Park"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T03:55:31+00:00",
+   "buildKey": "a92aab724adb",
+   "approachMin": 175,
+   "approachKey": 2,
+   "approachEndMin": 140,
+   "warnings": []
   }
  ]
 }
