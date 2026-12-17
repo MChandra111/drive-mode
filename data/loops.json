@@ -2514,7 +2514,28 @@
      34.62233
     ]
    ],
-   "blurb": "Into the Kiamichi Mountains from the Clayton side: OK 144 east through the hills, then the Indian Highway (BIA 144) north over the mountain through the Honobia Creek woods, the twistiest road out here, with a hairpin or two. Back west down the Kiamichi River valley on US 271 past Tuskahoma, round Clayton on Tuskahoma Road."
+   "blurb": "Into the Kiamichi Mountains from the Clayton side: OK 144 east through the hills, then the Indian Highway (BIA 144) north over the mountain through the Honobia Creek woods, the twistiest road out here, with a hairpin or two. Back west down the Kiamichi River valley on US 271 past Tuskahoma, round Clayton on Tuskahoma Road.",
+   "twisty": 4,
+   "curvyMi": 26.3,
+   "curvesKey": 2,
+   "loopMin": 74,
+   "loopMi": 67,
+   "roads": [
+    "OK-144",
+    "Indian Trl",
+    "Indian Hwy",
+    "US-271 S",
+    "Tuskahoma Rd",
+    "US Highway 271"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:32:27+00:00",
+   "buildKey": "56b7f8449769",
+   "approachMin": 148,
+   "approachKey": 2,
+   "warnings": [
+    "drives ~0.6 km out and back (near 34.48326,-95.28123); move that point onto the loop"
+   ]
   },
   {
    "id": "loop-ok-wilburton",
@@ -2544,7 +2565,31 @@
      34.7313
     ]
    ],
-   "blurb": "Two mountain crossings: OK 82 north out of Talihina up over Winding Stair Mountain to Red Oak, US 270 across the valley to Wilburton, then OK 2 south back over the mountains past the Yourman wildlife area, and OK 1 along the Kiamichi River home to Talihina."
+   "blurb": "Two mountain crossings: OK 82 north out of Talihina up over Winding Stair Mountain to Red Oak, US 270 across the valley to Wilburton, then OK 2 south back over the mountains past the Yourman wildlife area, and OK 1 along the Kiamichi River home to Talihina.",
+   "twisty": 3,
+   "curvyMi": 23.6,
+   "curvesKey": 2,
+   "loopMin": 77,
+   "loopMi": 68,
+   "roads": [
+    "OK-82",
+    "US-270 W",
+    "OK-2",
+    "OK-1",
+    "SE 1140th Ave",
+    "SE 222nd Rd",
+    "Lawson Ln",
+    "County Road E1580"
+   ],
+   "stops": [
+    "Lake Carl Albert"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:33:50+00:00",
+   "buildKey": "49ec31a4d245",
+   "approachMin": 164,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-ok-winding-stair",
@@ -2582,7 +2627,27 @@
      34.80249
     ]
    ],
-   "blurb": "The shorter way round Winding Stair Mountain from Talihina: US 271 north up through the Ouachita National Forest and down toward Wister, US 270 west along the foot of the mountain to Red Oak, then OK 82 back south over the top to Talihina."
+   "blurb": "The shorter way round Winding Stair Mountain from Talihina: US 271 north up through the Ouachita National Forest and down toward Wister, US 270 west along the foot of the mountain to Red Oak, then OK 82 back south over the top to Talihina.",
+   "twisty": 3,
+   "curvyMi": 18.4,
+   "loopMin": 66,
+   "loopMi": 60,
+   "roads": [
+    "US-271 N",
+    "US-270 W",
+    "OK-82",
+    "OK-1",
+    "2nd St",
+    "Chapman St",
+    "Cemetery Rd",
+    "County Road E1570"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T08:34:55+00:00",
+   "buildKey": "a7a922861f94",
+   "approachMin": 164,
+   "approachKey": 2,
+   "warnings": []
   }
  ]
 }
