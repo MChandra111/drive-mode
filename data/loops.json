@@ -1550,19 +1550,17 @@
    "isLoop": false,
    "dayTrip": true,
    "routeType": "fastest",
+   "allowMotorways": true,
+   "allowRepeats": true,
    "order": 111,
    "name": "Arbuckles to the Wichita Mountains (day trip)",
-   "startName": "Davis, OK",
+   "startName": "US 77 overlook, south of Turner Falls",
    "endName": "Lawton, OK",
    "start": [
-    -97.13,
-    34.4872
+    -97.1401,
+    34.4209
    ],
    "via": [
-    [
-     -97.1401,
-     34.4209
-    ],
     [
      -97.11345,
      34.42922
@@ -1576,20 +1574,12 @@
      34.44376
     ],
     [
-     -96.9788,
-     34.4938
-    ],
-    [
      -96.95036,
      34.504248
     ],
     [
      -97.6,
      34.445
-    ],
-    [
-     -98.15,
-     34.5943
     ],
     [
      -98.497835,
@@ -1610,36 +1600,44 @@
    ],
    "keepOutAndBack": [
     1,
-    2,
+    4,
     6,
-    9,
-    10
+    7
    ],
-   "blurb": "A whole day out: US 77 over the Arbuckles past Turner Falls to the overlook and back, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110, Chickasaw's Perimeter Road, then OK 7 west to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
+   "blurb": "A whole day out: north on US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district, then west on OK 7 and one exit of I-44 to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
    "routeBuilt": true,
    "twisty": 1,
-   "curvyMi": 30.3,
-   "loopMin": 253,
-   "loopMi": 189,
+   "curvyMi": 27.7,
+   "loopMin": 213,
+   "loopMi": 170,
    "roads": [
-    "US-77 S",
-    "US-77 N",
     "OK-77D",
     "S 3rd Ave",
     "B St",
     "OK-110",
     "OK-7",
-    "W 12th St"
+    "US-177 S",
+    "US-177 N",
+    "US-81 Alt S"
    ],
-   "builtAt": "2026-12-17T02:20:44+00:00",
-   "buildKey": "9608b3cd111c",
-   "approachMin": 107,
+   "builtAt": "2026-12-17T03:04:14+00:00",
+   "buildKey": "4d0595252159",
+   "approachMin": 102,
    "approachKey": 2,
-   "approachEndMin": 165,
+   "approachEndMin": 166,
    "warnings": [
-    "drives ~4.2 km out and back (via #1), kept: you asked to keep it",
-    "drives ~4.2 km out and back (via #10), kept: you asked to keep it"
-   ]
+    "uses ~24.2 km of highway",
+    "drives ~5.0 km out and back (via #4), kept: you asked to keep it",
+    "drives ~4.2 km out and back (via #7), kept: you asked to keep it"
+   ],
+   "stops": [
+    "Turner Falls Park",
+    "Chickasaw National Recreation Area",
+    "Chickasaw National Recreational Area",
+    "Fort Sill National Historic Site",
+    "James Arthur Manning State Fish Hatchery"
+   ],
+   "curvesKey": 2
   },
   {
    "id": "trip-talimena-beavers-bend",

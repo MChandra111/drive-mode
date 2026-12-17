@@ -980,6 +980,33 @@ class DayTripTests(unittest.TestCase):
         loop = {"id": "t", "start": list(START), "via": []}
         self.assertEqual(B.build_key(loop), B.build_key({**loop, "dayTrip": True}))
         self.assertNotEqual(B.build_key(loop), B.build_key({**loop, "routeType": "fastest"}))
+        self.assertNotEqual(B.build_key(loop), B.build_key({**loop, "allowMotorways": True}))
+
+    def test_allow_repeats_skips_the_no_repeat_attempt(self):
+        loop = {"id": "t", "start": list(START), "via": [[START[0] + 0.05, START[1]]]}
+        for allow in (False, True):
+            urls = []
+
+            def fetch(url, body=None):
+                urls.append(url)
+                return fake_response()
+            B.build_waypoint_loop({**loop, "allowRepeats": allow}, "KEY", {}, fetch, log=lambda *_: None)
+            self.assertEqual(any("alreadyUsedRoads" in u for u in urls), not allow)
+        self.assertNotEqual(B.build_key(loop), B.build_key({**loop, "allowRepeats": True}))
+
+    def test_allow_motorways_drops_only_that_avoid(self):
+        for allow, want in ((False, True), (True, False)):
+            loop = {"id": "t", "start": list(START), "via": [[START[0] + 0.05, START[1]]], "allowMotorways": allow}
+            urls = []
+
+            def fetch(url, body=None):
+                urls.append(url)
+                return fake_response()
+            B.build_waypoint_loop(loop, "KEY", {}, fetch, log=lambda *_: None)
+            self.assertTrue(urls)
+            for u in urls:
+                self.assertIn("avoid=tollRoads", u)
+                self.assertEqual("avoid=motorways" in u, want)
 
 
 class ApproachTests(unittest.TestCase):
