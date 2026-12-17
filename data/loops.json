@@ -2088,7 +2088,194 @@
    "warnings": [
     "uses ~28.5 km of highway",
     "drives ~2.0 km out and back (via #7), kept: you asked to keep it"
+   ],
+   "stops": [
+    "Lake Murray",
+    "Regional Park",
+    "Turner Falls Park",
+    "Chickasaw National Recreation Area",
+    "Chickasaw National Recreational Area"
    ]
+  },
+  {
+   "id": "loop-ar-mena-mount-ida",
+   "routeType": "fastest",
+   "order": 130,
+   "name": "Mena, Big Fork & Mount Ida Loop (SW AR)",
+   "startName": "Mena, AR (AR 8)",
+   "area": "Mena, AR",
+   "start": [
+    -94.20816,
+    34.55804
+   ],
+   "via": [
+    [
+     -93.96997,
+     34.48824
+    ],
+    [
+     -93.6748,
+     34.51745
+    ],
+    [
+     -93.71667,
+     34.61919
+    ],
+    [
+     -93.97877,
+     34.5845
+    ],
+    [
+     -94.17395,
+     34.5849
+    ]
+   ],
+   "blurb": "A big Ouachita loop from Mena: AR 8 east through Big Fork and over the ridges to Norman, AR 27 up the Caddo River to Mount Ida, the twisty miles of US 270 to Pencil Bluff, then AR 88 back west through Pine Ridge (the Lum and Abner museum) and Ink. Gas in Mount Ida.",
+   "twisty": 3,
+   "curvyMi": 29.7,
+   "curvesKey": 2,
+   "loopMin": 92,
+   "loopMi": 85,
+   "roads": [
+    "AR-8",
+    "AR-27",
+    "US-270 W",
+    "W Highway 88",
+    "US-59 S",
+    "AR-375"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:56:24+00:00",
+   "buildKey": "06e3ad1da427",
+   "approachMin": 222,
+   "approachKey": 2,
+   "warnings": []
+  },
+  {
+   "id": "loop-ar-cossatot",
+   "routeType": "fastest",
+   "order": 131,
+   "name": "Cossatot River & AR 246 Loop (SW AR)",
+   "startName": "Wickes, AR",
+   "area": "Mena, AR",
+   "start": [
+    -94.34322,
+    34.28814
+   ],
+   "via": [
+    [
+     -94.38232,
+     34.37034
+    ],
+    [
+     -94.13568,
+     34.36362
+    ],
+    [
+     -94.01456,
+     34.33447
+    ],
+    [
+     -94.01271,
+     34.31129
+    ],
+    [
+     -94.22036,
+     34.29042
+    ]
+   ],
+   "blurb": "The Cossatot country between Mena and De Queen: US 71 north to Vandervoort, AR 246 east over the Cossatot River and through the hills to Athens, then AR 84 and US 278 back west past the Cossatot River State Park visitor center. Short and twisty all the way round.",
+   "twisty": 5,
+   "curvyMi": 33.7,
+   "curvesKey": 2,
+   "loopMin": 75,
+   "loopMi": 60,
+   "roads": [
+    "US-59 N",
+    "AR-246",
+    "AR-84",
+    "US-278 W",
+    "W Oak St",
+    "Polk Road 8",
+    "County Road 220",
+    "County Road 7"
+   ],
+   "stops": [
+    "Cossatot River State Park-Natural Area",
+    "Ouachita National Forest"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:57:26+00:00",
+   "buildKey": "052daeb22ef9",
+   "approachMin": 190,
+   "approachKey": 2,
+   "warnings": []
+  },
+  {
+   "id": "loop-ar-caddo-gap",
+   "routeType": "fastest",
+   "order": 132,
+   "name": "Caddo Gap & Lake Greeson Loop (SW AR)",
+   "startName": "Glenwood, AR",
+   "area": "Glenwood, AR",
+   "start": [
+    -93.55516,
+    34.33035
+   ],
+   "via": [
+    [
+     -93.56783,
+     34.36174
+    ],
+    [
+     -93.69648,
+     34.35737
+    ],
+    [
+     -93.80007,
+     34.35206
+    ],
+    [
+     -93.84208,
+     34.33677
+    ],
+    [
+     -93.81371,
+     34.28832
+    ],
+    [
+     -93.74235,
+     34.23725
+    ]
+   ],
+   "blurb": "From Glenwood up AR 8 to Caddo Gap, AR 240 west through the Caddo River hills, Forest Road 517 over the ridge to AR 369, south past Langley on Old Black Springs Road, then US 70 back east past Daisy and Lake Greeson.",
+   "twisty": 4,
+   "curvyMi": 20.4,
+   "loopMin": 70,
+   "loopMi": 48,
+   "roads": [
+    "AR-27",
+    "AR-240",
+    "NFW 99",
+    "Peace Valley Rd",
+    "NFW 517",
+    "AR-369",
+    "US-70 E",
+    "US-70 Bus E"
+   ],
+   "stops": [
+    "Ouachita National Forest",
+    "Highway 70 Landing Public Use Area",
+    "Arrowhead Point Public Use Area",
+    "Self Creek Public Use Area",
+    "Daisy State Park"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:58:42+00:00",
+   "buildKey": "b10e1407b1a5",
+   "approachMin": 237,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-spring-brenham",
