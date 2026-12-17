@@ -164,6 +164,8 @@ function chipsHtml(l, extra = "") {
     return `<span class="chip accent">Stretch ${G.fmtDuration(l.loopMin)} each way · ${l.loopMi} mi</span>${twistyChip(l)}${curvyChip(l)}${drivenChip(l)}
       ${Number.isFinite(near) ? `<span class="chip">${G.fmtDuration(near)} from home</span>` : `<span class="chip">Drive there not timed</span>`}${extra}`;
   }
+  if (l.area) return `<span class="chip accent">${kind(l)} ${G.fmtDuration(l.loopMin)} · ${l.loopMi} mi</span>${twistyChip(l)}${curvyChip(l)}${drivenChip(l)}
+      <span class="chip">Around ${esc(l.area)}</span>${l.approachMin != null ? `<span class="chip">${G.fmtDuration(l.approachMin)} from home</span>` : ""}${extra}`;
   return `<span class="chip accent">${kind(l)} ${G.fmtDuration(l.loopMin)} · ${l.loopMi} mi</span>${twistyChip(l)}${curvyChip(l)}${drivenChip(l)}
       ${l.approachMin != null ? `<span class="chip">${G.fmtDuration(l.approachMin)} to the start</span>
       <span class="chip">~${G.fmtDuration(wholeTrip(l))} whole trip</span>` : `<span class="chip">Drive to start not timed</span>`}

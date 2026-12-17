@@ -21,9 +21,11 @@ export function tripPlan(d) {
 }
 
 // The list's two sliders (180 = any). A day trip is long on purpose: the drive-length slider doesn't hide it.
+// A drive with an "area" (e.g. "Spring, TX") is for when you're staying there: far from home on purpose, so "any" shows it.
 export const SLIDER_ANY = 180, APPROACH_CAP = 185;
 export function fitsLimits(d, { loopMax, approachMax }) {
   const long = loopMax >= SLIDER_ANY || d.dayTrip || d.loopMin <= loopMax;
+  if (d.area && approachMax >= SLIDER_ANY) return long;
   return long && (d.approachMin ?? 0) <= (approachMax >= SLIDER_ANY ? APPROACH_CAP : approachMax);
 }
 
