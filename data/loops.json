@@ -1776,7 +1776,39 @@
     1,
     8
    ],
-   "blurb": "A day in the East Texas pines, the near corner of the Texas Forest Trail: SH 49 to Daingerfield State Park, SH 11 and SH 49 through Hughes Springs to Avinger, SH 155 to FM 729 along the north shore of Lake O' the Pines, FM 1969 and SH 49 into Jefferson, then FM 134 and FM 2198 to Caddo Lake at Uncertain and back, and SH 43 to Marshall. Ends at the Murphy USA in Marshall."
+   "blurb": "A day in the East Texas pines, the near corner of the Texas Forest Trail: SH 49 to Daingerfield State Park, SH 11 and SH 49 through Hughes Springs to Avinger, SH 155 to FM 729 along the north shore of Lake O' the Pines, FM 1969 and SH 49 into Jefferson, then FM 134 and FM 2198 to Caddo Lake at Uncertain and back, and SH 43 to Marshall. Ends at the Murphy USA in Marshall.",
+   "twisty": 1,
+   "curvyMi": 11.7,
+   "curvesKey": 2,
+   "loopMin": 116,
+   "loopMi": 96,
+   "roads": [
+    "TX-49",
+    "US-259 S",
+    "Park Rd-17",
+    "Daingerfield State Park",
+    "TX-11",
+    "TX-155",
+    "FM-729",
+    "FM-1969"
+   ],
+   "stops": [
+    "Daingerfield State Park",
+    "Port Jefferson History & Nature Center",
+    "Port Jefferson History and Nature Center",
+    "Caddo Lake National Wildlife Refuge",
+    "Caddo Lake State Park"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T04:22:44+00:00",
+   "buildKey": "48d0e704b21d",
+   "approachMin": 119,
+   "approachKey": 2,
+   "approachEndMin": 151,
+   "warnings": [
+    "drives ~1.9 km out and back (via #1), kept: you asked to keep it",
+    "drives ~7.8 km out and back (via #8), kept: you asked to keep it"
+   ]
   }
  ]
 }
