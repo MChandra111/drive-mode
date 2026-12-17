@@ -2096,6 +2096,115 @@
     "Chickasaw National Recreation Area",
     "Chickasaw National Recreational Area"
    ]
+  },
+  {
+   "id": "loop-ar-mena-mount-ida",
+   "routeType": "fastest",
+   "order": 130,
+   "name": "Mena, Big Fork & Mount Ida Loop (SW AR)",
+   "startName": "Mena, AR (AR 8)",
+   "area": "Mena, AR",
+   "start": [
+    -94.20816,
+    34.55804
+   ],
+   "via": [
+    [
+     -93.96997,
+     34.48824
+    ],
+    [
+     -93.6748,
+     34.51745
+    ],
+    [
+     -93.71667,
+     34.61919
+    ],
+    [
+     -93.97877,
+     34.5845
+    ],
+    [
+     -94.17395,
+     34.5849
+    ]
+   ],
+   "blurb": "A big Ouachita loop from Mena: AR 8 east through Big Fork and over the ridges to Norman, AR 27 up the Caddo River to Mount Ida, the twisty miles of US 270 to Pencil Bluff, then AR 88 back west through Pine Ridge (the Lum and Abner museum) and Ink. Gas in Mount Ida."
+  },
+  {
+   "id": "loop-ar-cossatot",
+   "routeType": "fastest",
+   "order": 131,
+   "name": "Cossatot River & AR 246 Loop (SW AR)",
+   "startName": "Wickes, AR",
+   "area": "Mena, AR",
+   "start": [
+    -94.34322,
+    34.28814
+   ],
+   "via": [
+    [
+     -94.38232,
+     34.37034
+    ],
+    [
+     -94.13568,
+     34.36362
+    ],
+    [
+     -94.01456,
+     34.33447
+    ],
+    [
+     -94.01271,
+     34.31129
+    ],
+    [
+     -94.22036,
+     34.29042
+    ]
+   ],
+   "blurb": "The Cossatot country between Mena and De Queen: US 71 north to Vandervoort, AR 246 east over the Cossatot River and through the hills to Athens, then AR 84 and US 278 back west past the Cossatot River State Park visitor center. Short and twisty all the way round."
+  },
+  {
+   "id": "loop-ar-caddo-gap",
+   "routeType": "fastest",
+   "order": 132,
+   "name": "Caddo Gap & Lake Greeson Loop (SW AR)",
+   "startName": "Glenwood, AR",
+   "area": "Glenwood, AR",
+   "start": [
+    -93.55516,
+    34.33035
+   ],
+   "via": [
+    [
+     -93.56783,
+     34.36174
+    ],
+    [
+     -93.69648,
+     34.35737
+    ],
+    [
+     -93.80007,
+     34.35206
+    ],
+    [
+     -93.84208,
+     34.33677
+    ],
+    [
+     -93.81371,
+     34.28832
+    ],
+    [
+     -93.74235,
+     34.23725
+    ]
+   ],
+   "blurb": "From Glenwood up AR 8 to Caddo Gap, AR 240 west through the Caddo River hills, Forest Road 517 over the ridge to AR 369, south past Langley on Old Black Springs Road, then US 70 back east past Daisy and Lake Greeson."
   }
  ]
 }
