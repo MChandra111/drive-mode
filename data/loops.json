@@ -1863,7 +1863,32 @@
     4,
     7
    ],
-   "blurb": "The curvy half of southern Oklahoma without the long straight in between: OK 77S through Lake Murray State Park past Tucker Tower, I-35 north past Ardmore, then US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district. Ends in Sulphur."
+   "blurb": "The curvy half of southern Oklahoma without the long straight in between: OK 77S through Lake Murray State Park past Tucker Tower, I-35 north past Ardmore, then US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district. Ends in Sulphur.",
+   "twisty": 4,
+   "curvyMi": 29.1,
+   "curvesKey": 2,
+   "loopMin": 100,
+   "loopMi": 74,
+   "roads": [
+    "OK-77S",
+    "US-70 W",
+    "I-35 N",
+    "US-77 N",
+    "OK-77D",
+    "S 3rd Ave",
+    "B St",
+    "OK-110"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T04:38:40+00:00",
+   "buildKey": "858b359eeb81",
+   "approachMin": 83,
+   "approachKey": 2,
+   "approachEndMin": 119,
+   "warnings": [
+    "uses ~28.5 km of highway",
+    "drives ~2.0 km out and back (via #7), kept: you asked to keep it"
+   ]
   }
  ]
 }
