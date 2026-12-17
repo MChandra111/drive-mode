@@ -2276,6 +2276,144 @@
    "approachMin": 237,
    "approachKey": 2,
    "warnings": []
+  },
+  {
+   "id": "loop-spring-brenham",
+   "order": 120,
+   "name": "Brenham Back Roads",
+   "startName": "Brenham",
+   "start": [
+    -96.4548,
+    30.1601
+   ],
+   "via": [
+    [
+     -96.46931,
+     30.15635
+    ],
+    [
+     -96.50436,
+     30.17127
+    ],
+    [
+     -96.50545,
+     30.21804
+    ],
+    [
+     -96.49732,
+     30.26073
+    ],
+    [
+     -96.45835,
+     30.28199
+    ],
+    [
+     -96.45392,
+     30.23384
+    ],
+    [
+     -96.46046,
+     30.19139
+    ],
+    [
+     -96.44903,
+     30.1652
+    ]
+   ],
+   "area": "Spring, TX",
+   "blurb": "Rolling hill-country back roads west of Brenham. Old Mill Creek Rd and Happy Hollow Rd, then Old Burton Rd and FM 2679 up to FM 390 through Gay Hill. Back south on Kelm Rd, Old Gay Hill Rd, Mount Vernon Rd and Windy Acres Rd. Lots of short bends and dips, little traffic."
+  },
+  {
+   "id": "loop-spring-coldspring",
+   "order": 121,
+   "name": "Coldspring Forest Hills",
+   "startName": "Coldspring",
+   "start": [
+    -95.14467,
+    30.60229
+   ],
+   "via": [
+    [
+     -95.13711,
+     30.63245
+    ],
+    [
+     -95.14304,
+     30.64404
+    ],
+    [
+     -95.22566,
+     30.70137
+    ],
+    [
+     -95.2,
+     30.6455
+    ],
+    [
+     -95.2368,
+     30.60509
+    ],
+    [
+     -95.2056,
+     30.56663
+    ],
+    [
+     -95.14122,
+     30.57284
+    ]
+   ],
+   "area": "Spring, TX",
+   "blurb": "Pine forest and hills in the Sam Houston National Forest. FM 224 north out of Coldspring is the twistiest stretch, then TX 156 and Snow Hill Rd, back down FM 946 and TX 156, and a wider sweep on FM 945 and TX 150 back into Coldspring."
+  },
+  {
+   "id": "loop-spring-anderson",
+   "order": 122,
+   "name": "Anderson & FM 3090",
+   "startName": "Anderson",
+   "start": [
+    -96.05152,
+    30.40776
+   ],
+   "via": [
+    [
+     -96.02702,
+     30.44866
+    ],
+    [
+     -96.01818,
+     30.46312
+    ],
+    [
+     -95.98761,
+     30.48799
+    ],
+    [
+     -95.9915,
+     30.50197
+    ],
+    [
+     -96.01628,
+     30.53396
+    ],
+    [
+     -96.0903,
+     30.53588
+    ],
+    [
+     -96.09089,
+     30.49393
+    ],
+    [
+     -96.05878,
+     30.46024
+    ],
+    [
+     -96.05751,
+     30.41699
+    ]
+   ],
+   "area": "Spring, TX",
+   "blurb": "Grimes County ranch land north of Navasota. TX 90 up through Anderson, FM 244 north, then FM 3090 all the way back south: a narrow farm road with a string of sharp corners and creek dips. Ends on FM 3455."
   }
  ]
 }
