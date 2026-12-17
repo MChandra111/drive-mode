@@ -1638,6 +1638,58 @@
     "James Arthur Manning State Fish Hatchery"
    ],
    "curvesKey": 2
+  },
+  {
+   "id": "trip-talimena-beavers-bend",
+   "isLoop": false,
+   "dayTrip": true,
+   "routeType": "fastest",
+   "order": 112,
+   "name": "Talimena to Beavers Bend (day trip)",
+   "startName": "Talihina, OK",
+   "endName": "Idabel, OK",
+   "start": [
+    -94.9442,
+    34.79619
+   ],
+   "via": [
+    [
+     -94.80271,
+     34.74931
+    ],
+    [
+     -94.49209,
+     34.69452
+    ],
+    [
+     -94.37498,
+     34.68605
+    ],
+    [
+     -94.24634,
+     34.62793
+    ],
+    [
+     -94.225662,
+     34.586901
+    ],
+    [
+     -94.6464148,
+     34.6235284
+    ],
+    [
+     -94.68084,
+     34.13273
+    ]
+   ],
+   "end": [
+    -94.804251,
+    33.89628
+   ],
+   "keepOutAndBack": [
+    5
+   ],
+   "blurb": "A whole day in the Ouachitas: the Talimena Scenic Drive end to end on the ridge (OK 1 and AR 88) past the vistas and Queen Wilhelmina State Park, fuel in Mena, back west under Rich Mountain on AR 8 and OK 63, then US 259 south through the Ouachita National Forest to Hochatown and OK 259A through Beavers Bend. Ends at the Murphy USA in Idabel."
   }
  ]
 }
