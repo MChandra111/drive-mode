@@ -1719,6 +1719,64 @@
    "approachEndMin": 140,
    "warnings": [],
    "curvesKey": 2
+  },
+  {
+   "id": "trip-forest-trail",
+   "isLoop": false,
+   "dayTrip": true,
+   "routeType": "fastest",
+   "allowRepeats": true,
+   "order": 113,
+   "name": "Piney Woods: Lake O' the Pines to Caddo Lake (day trip)",
+   "startName": "SH 49, southeast of Mount Pleasant",
+   "endName": "Marshall, TX",
+   "start": [
+    -94.84529,
+    33.10878
+   ],
+   "via": [
+    [
+     -94.6997,
+     33.0088
+    ],
+    [
+     -94.57092,
+     32.94605
+    ],
+    [
+     -94.6442,
+     32.87231
+    ],
+    [
+     -94.62872,
+     32.84266
+    ],
+    [
+     -94.52485,
+     32.80426
+    ],
+    [
+     -94.3503,
+     32.7614
+    ],
+    [
+     -94.22562,
+     32.69607
+    ],
+    [
+     -94.12142,
+     32.70714
+    ]
+   ],
+   "end": [
+    -94.350502,
+    32.557684
+   ],
+   "keepOutAndBack": [
+    1,
+    8
+   ],
+   "blurb": "A day in the East Texas pines, the near corner of the Texas Forest Trail: SH 49 to Daingerfield State Park, SH 11 and SH 49 through Hughes Springs to Avinger, SH 155 to FM 729 along the north shore of Lake O' the Pines, FM 1969 and SH 49 into Jefferson, then FM 134 and FM 2198 to Caddo Lake at Uncertain and back, and SH 43 to Marshall. Ends at the Murphy USA in Marshall."
   }
  ]
 }
