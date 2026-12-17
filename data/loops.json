@@ -2130,7 +2130,26 @@
      34.5849
     ]
    ],
-   "blurb": "A big Ouachita loop from Mena: AR 8 east through Big Fork and over the ridges to Norman, AR 27 up the Caddo River to Mount Ida, the twisty miles of US 270 to Pencil Bluff, then AR 88 back west through Pine Ridge (the Lum and Abner museum) and Ink. Gas in Mount Ida."
+   "blurb": "A big Ouachita loop from Mena: AR 8 east through Big Fork and over the ridges to Norman, AR 27 up the Caddo River to Mount Ida, the twisty miles of US 270 to Pencil Bluff, then AR 88 back west through Pine Ridge (the Lum and Abner museum) and Ink. Gas in Mount Ida.",
+   "twisty": 3,
+   "curvyMi": 29.7,
+   "curvesKey": 2,
+   "loopMin": 92,
+   "loopMi": 85,
+   "roads": [
+    "AR-8",
+    "AR-27",
+    "US-270 W",
+    "W Highway 88",
+    "US-59 S",
+    "AR-375"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:56:24+00:00",
+   "buildKey": "06e3ad1da427",
+   "approachMin": 222,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-ar-cossatot",
@@ -2165,7 +2184,32 @@
      34.29042
     ]
    ],
-   "blurb": "The Cossatot country between Mena and De Queen: US 71 north to Vandervoort, AR 246 east over the Cossatot River and through the hills to Athens, then AR 84 and US 278 back west past the Cossatot River State Park visitor center. Short and twisty all the way round."
+   "blurb": "The Cossatot country between Mena and De Queen: US 71 north to Vandervoort, AR 246 east over the Cossatot River and through the hills to Athens, then AR 84 and US 278 back west past the Cossatot River State Park visitor center. Short and twisty all the way round.",
+   "twisty": 5,
+   "curvyMi": 33.7,
+   "curvesKey": 2,
+   "loopMin": 75,
+   "loopMi": 60,
+   "roads": [
+    "US-59 N",
+    "AR-246",
+    "AR-84",
+    "US-278 W",
+    "W Oak St",
+    "Polk Road 8",
+    "County Road 220",
+    "County Road 7"
+   ],
+   "stops": [
+    "Cossatot River State Park-Natural Area",
+    "Ouachita National Forest"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:57:26+00:00",
+   "buildKey": "052daeb22ef9",
+   "approachMin": 190,
+   "approachKey": 2,
+   "warnings": []
   },
   {
    "id": "loop-ar-caddo-gap",
@@ -2204,7 +2248,34 @@
      34.23725
     ]
    ],
-   "blurb": "From Glenwood up AR 8 to Caddo Gap, AR 240 west through the Caddo River hills, Forest Road 517 over the ridge to AR 369, south past Langley on Old Black Springs Road, then US 70 back east past Daisy and Lake Greeson."
+   "blurb": "From Glenwood up AR 8 to Caddo Gap, AR 240 west through the Caddo River hills, Forest Road 517 over the ridge to AR 369, south past Langley on Old Black Springs Road, then US 70 back east past Daisy and Lake Greeson.",
+   "twisty": 4,
+   "curvyMi": 20.4,
+   "loopMin": 70,
+   "loopMi": 48,
+   "roads": [
+    "AR-27",
+    "AR-240",
+    "NFW 99",
+    "Peace Valley Rd",
+    "NFW 517",
+    "AR-369",
+    "US-70 E",
+    "US-70 Bus E"
+   ],
+   "stops": [
+    "Ouachita National Forest",
+    "Highway 70 Landing Public Use Area",
+    "Arrowhead Point Public Use Area",
+    "Self Creek Public Use Area",
+    "Daisy State Park"
+   ],
+   "routeBuilt": true,
+   "builtAt": "2026-12-17T07:58:42+00:00",
+   "buildKey": "b10e1407b1a5",
+   "approachMin": 237,
+   "approachKey": 2,
+   "warnings": []
   }
  ]
 }
