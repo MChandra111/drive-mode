@@ -758,6 +758,8 @@ def build_key(loop):
              loop.get("keepOutAndBack"), loop.get("cutOutAndBack")]
     if loop.get("routeType"):  # only when set, so existing drives keep their keys
         parts.append(loop["routeType"])
+    if loop.get("allowMotorways"):
+        parts.append("allowMotorways")
     h.update(json.dumps(parts, sort_keys=True).encode())
     if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
         h.update((ROOT / loop["gpx"]).read_bytes())
@@ -1174,7 +1176,7 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
     out and back is nicer, but only if it doesn't send you on a long detour to get there.
     Then apply the no U-turn rule to whichever won."""
     pts = [loop["start"], *loop["via"], loop.get("end", loop["start"])]
-    avoid = ["tollRoads", "motorways"]
+    avoid = ["tollRoads"] if loop.get("allowMotorways") else ["tollRoads", "motorways"]  # a day trip may hop an interstate between its roads
     kind, extra = route_kind(loop, extra)
     plain = parse_route(route(pts, key, route_type=kind, avoid=avoid, extra=extra, fetch=fetch))
     chosen, use = plain, avoid
