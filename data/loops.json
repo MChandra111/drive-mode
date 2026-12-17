@@ -2088,6 +2088,13 @@
    "warnings": [
     "uses ~28.5 km of highway",
     "drives ~2.0 km out and back (via #7), kept: you asked to keep it"
+   ],
+   "stops": [
+    "Lake Murray",
+    "Regional Park",
+    "Turner Falls Park",
+    "Chickasaw National Recreation Area",
+    "Chickasaw National Recreational Area"
    ]
   }
  ]
