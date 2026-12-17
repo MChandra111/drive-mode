@@ -760,6 +760,8 @@ def build_key(loop):
         parts.append(loop["routeType"])
     if loop.get("allowMotorways"):
         parts.append("allowMotorways")
+    if loop.get("allowRepeats"):
+        parts.append("allowRepeats")
     h.update(json.dumps(parts, sort_keys=True).encode())
     if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
         h.update((ROOT / loop["gpx"]).read_bytes())
@@ -1181,7 +1183,7 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
     plain = parse_route(route(pts, key, route_type=kind, avoid=avoid, extra=extra, fetch=fetch))
     chosen, use = plain, avoid
     fresh = None
-    if not is_stretch(loop):  # a stretch is one road end to end: nothing to reuse
+    if not is_stretch(loop) and not loop.get("allowRepeats"):  # a stretch is one road end to end: nothing to reuse
         time.sleep(0.3)
         try:
             fresh = parse_route(route(pts, key, route_type=kind, avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
