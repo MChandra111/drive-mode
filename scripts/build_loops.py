@@ -1317,7 +1317,7 @@ def stretch_verdict(loop):
         why.append(f"only {min(loop['loopMin'], loop['backMin'])} min long (needs {STRETCH_MIN}+)")
     if (loop.get("twisty") or 0) < STRETCH_MIN_CURVES:
         why.append(f"Curves {loop.get('twisty')} (needs {STRETCH_MIN_CURVES}+)")
-    if near != 10 ** 6 and near > STRETCH_APPROACH_MAX:
+    if near != 10 ** 6 and near > STRETCH_APPROACH_MAX and not loop.get("area"):
         why.append(f"{near} min from home (needs {STRETCH_APPROACH_MAX} or less)")
     loop["qualifies"] = not why
     return ["not shown in the app: " + "; ".join(why)] if why else []
@@ -1417,7 +1417,7 @@ def limit_warnings(loop, route_doc):
         pass  # build_stretch checks the stretch bar
     elif not LOOP_MIN <= loop["loopMin"] <= day_max(loop):
         w.append(f"{'loop' if loop.get('isLoop', True) else 'route'} time {loop['loopMin']} min is outside {LOOP_MIN}-{day_max(loop)} min")
-    if loop.get("approachMin") and loop["approachMin"] > APPROACH_MAX:
+    if loop.get("approachMin") and loop["approachMin"] > APPROACH_MAX and not loop.get("area"):
         w.append(f"approach {loop['approachMin']} min is over ~3 h")
     for s in route_doc["spurs"]:
         where = f"via #{s['nearVia']}" if s["nearVia"] else f"near {s['tip'][1]},{s['tip'][0]}"
@@ -1631,7 +1631,7 @@ def retime(loop, key, home, fetch=http_fetch, log=print):
     notes = [w for w in loop.get("warnings", []) if not w.startswith(_APPROACH_NOTES)]
     if is_stretch(loop):
         notes += stretch_verdict(loop)
-    if start > APPROACH_MAX:
+    if start > APPROACH_MAX and not loop.get("area"):
         notes.append(f"approach {start} min is over ~3 h")
     loop["warnings"] = notes
     log(f"  re-timed {loop['id']}: {was[0]} -> {start} min" + (f" (far end {was[1]} -> {end})" if end is not None else ""))

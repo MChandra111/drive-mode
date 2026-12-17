@@ -72,6 +72,10 @@ test("day trips: home from the far end, and the drive-length slider doesn't hide
   assert.equal(P.fitsLimits(trip, { loopMax: 60, approachMax: 120 }), true);
   assert.equal(P.fitsLimits(trip, { loopMax: 60, approachMax: 90 }), false); // too far to the start
   assert.equal(P.fitsLimits(loop("l", 100, 300, 4), { loopMax: 60, approachMax: 180 }), false);
+  const away = { ...loop("a", 240, 60, 3), area: "Spring, TX" }; // staying there: far from home on purpose
+  assert.equal(P.fitsLimits(away, { loopMax: 180, approachMax: 180 }), true);
+  assert.equal(P.fitsLimits(away, { loopMax: 180, approachMax: 150 }), false);
+  assert.equal(P.fitsLimits({ ...away, area: undefined }, { loopMax: 180, approachMax: 180 }), false);
   assert.equal(P.fitsLimits(loop("l", 100, 300, 4), { loopMax: 180, approachMax: 180 }), true);
   assert.equal(P.fitsLimits(loop("l", 184, 60, 4), { loopMax: 180, approachMax: 180 }), true);
   assert.equal(P.fitsLimits(loop("l", 190, 60, 4), { loopMax: 180, approachMax: 180 }), false);
