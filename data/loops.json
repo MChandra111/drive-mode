@@ -1551,6 +1551,7 @@
    "dayTrip": true,
    "routeType": "fastest",
    "allowMotorways": true,
+   "allowRepeats": true,
    "order": 111,
    "name": "Arbuckles to the Wichita Mountains (day trip)",
    "startName": "US 77 overlook, south of Turner Falls",
@@ -1577,10 +1578,6 @@
      34.504248
     ],
     [
-     -96.99,
-     34.5064
-    ],
-    [
      -97.6,
      34.445
     ],
@@ -1604,8 +1601,8 @@
    "keepOutAndBack": [
     1,
     4,
-    7,
-    8
+    6,
+    7
    ],
    "blurb": "A whole day out: north on US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district, then west on OK 7 and one exit of I-44 to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
    "routeBuilt": true,
