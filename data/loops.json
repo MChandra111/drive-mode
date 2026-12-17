@@ -1608,8 +1608,8 @@
    "routeBuilt": true,
    "twisty": 1,
    "curvyMi": 27.7,
-   "loopMin": 228,
-   "loopMi": 175,
+   "loopMin": 213,
+   "loopMi": 170,
    "roads": [
     "OK-77D",
     "S 3rd Ave",
@@ -1617,24 +1617,23 @@
     "OK-110",
     "OK-7",
     "US-177 S",
-    "Veterans Lake Rd",
-    "Perimeter Rd"
+    "US-177 N",
+    "US-81 Alt S"
    ],
-   "builtAt": "2026-12-17T02:59:52+00:00",
-   "buildKey": "ffe66a6b465c",
+   "builtAt": "2026-12-17T03:04:14+00:00",
+   "buildKey": "4d0595252159",
    "approachMin": 102,
    "approachKey": 2,
    "approachEndMin": 166,
    "warnings": [
     "uses ~24.2 km of highway",
-    "drives ~0.1 km out and back (via #4), kept: you asked to keep it",
-    "drives ~4.2 km out and back (via #8), kept: you asked to keep it"
+    "drives ~5.0 km out and back (via #4), kept: you asked to keep it",
+    "drives ~4.2 km out and back (via #7), kept: you asked to keep it"
    ],
-   "curvesKey": 2,
    "stops": [
     "Turner Falls Park",
-    "Chickasaw National Recreational Area",
     "Chickasaw National Recreation Area",
+    "Chickasaw National Recreational Area",
     "Fort Sill National Historic Site",
     "James Arthur Manning State Fish Hatchery"
    ]
