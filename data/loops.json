@@ -1616,7 +1616,30 @@
     10
    ],
    "blurb": "A whole day out: US 77 over the Arbuckles past Turner Falls to the overlook and back, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110, Chickasaw's Perimeter Road, then OK 7 west to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 1,
+   "curvyMi": 30.3,
+   "loopMin": 253,
+   "loopMi": 189,
+   "roads": [
+    "US-77 S",
+    "US-77 N",
+    "OK-77D",
+    "S 3rd Ave",
+    "B St",
+    "OK-110",
+    "OK-7",
+    "W 12th St"
+   ],
+   "builtAt": "2026-12-17T02:20:44+00:00",
+   "buildKey": "9608b3cd111c",
+   "approachMin": 107,
+   "approachKey": 2,
+   "approachEndMin": 165,
+   "warnings": [
+    "drives ~4.2 km out and back (via #1), kept: you asked to keep it",
+    "drives ~4.2 km out and back (via #10), kept: you asked to keep it"
+   ]
   }
  ]
 }
