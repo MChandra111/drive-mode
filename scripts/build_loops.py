@@ -82,6 +82,7 @@ def reversed_stretch(loop):
             "keepOutAndBack": flip(loop.get("keepOutAndBack")), "cutOutAndBack": flip(loop.get("cutOutAndBack"))}
 
 LOOP_MIN, LOOP_MAX, APPROACH_MAX = 30, 165, 185  # minutes
+DAY_TRIP_MAX = 480        # a drive marked "dayTrip": true in loops.json may run this long (a whole day out)
 # Stretches: one road worth driving end to end, either way. The bar is high on purpose.
 STRETCH_MIN = 15          # minutes one way, at least
 STRETCH_MIN_CURVES = 4    # on the 1-5 Curves scale (town streets don't count)
@@ -753,8 +754,11 @@ def import_inbox(doc, key=None, fetch=http_fetch, log=print):
 def build_key(loop):
     """Changes whenever a loop's definition (or its GPX file) changes, so --pending knows to rebuild."""
     h = hashlib.sha1()
-    h.update(json.dumps([BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx"), loop.get("end"),
-                         loop.get("keepOutAndBack"), loop.get("cutOutAndBack")], sort_keys=True).encode())
+    parts = [BUILD_VERSION, loop["start"], loop["via"], loop.get("gpx"), loop.get("end"),
+             loop.get("keepOutAndBack"), loop.get("cutOutAndBack")]
+    if loop.get("routeType"):  # only when set, so existing drives keep their keys
+        parts.append(loop["routeType"])
+    h.update(json.dumps(parts, sort_keys=True).encode())
     if loop.get("gpx") and (ROOT / loop["gpx"]).exists():
         h.update((ROOT / loop["gpx"]).read_bytes())
     return h.hexdigest()[:12]
@@ -1171,13 +1175,14 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
     Then apply the no U-turn rule to whichever won."""
     pts = [loop["start"], *loop["via"], loop.get("end", loop["start"])]
     avoid = ["tollRoads", "motorways"]
-    plain = parse_route(route(pts, key, route_type="thrilling", avoid=avoid, extra=extra, fetch=fetch))
+    kind, extra = route_kind(loop, extra)
+    plain = parse_route(route(pts, key, route_type=kind, avoid=avoid, extra=extra, fetch=fetch))
     chosen, use = plain, avoid
     fresh = None
     if not is_stretch(loop):  # a stretch is one road end to end: nothing to reuse
         time.sleep(0.3)
         try:
-            fresh = parse_route(route(pts, key, route_type="thrilling", avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
+            fresh = parse_route(route(pts, key, route_type=kind, avoid=[*avoid, "alreadyUsedRoads"], extra=extra, fetch=fetch))
         except RuntimeError as e:
             log(f"      no-repeat route not available ({str(e)[:80]})")
     if fresh:
@@ -1190,9 +1195,24 @@ def build_waypoint_loop(loop, key, extra, fetch, log=print):
 
     def ask(points):
         time.sleep(0.3)
-        return route(points, key, route_type="thrilling", avoid=use, extra=extra, fetch=fetch)
+        return route(points, key, route_type=kind, avoid=use, extra=extra, fetch=fetch)
     keep, cut = out_and_back_choices(loop, log)
     return avoid_uturns(pts, chosen, ask, log, keep, cut, lambda p: scenery(p, fetch, log)), None
+
+
+ROUTE_TYPES = ("thrilling", "fastest")
+
+
+def route_kind(loop, extra):
+    """TomTom route type for a waypoint drive: "thrilling" unless loops.json says "routeType": "fastest".
+    Fastest suits a long day trip whose curvy roads are pinned by via points: across flat country between
+    them, thrilling zigzags over section-line county roads. Windingness and hilliness only go with thrilling."""
+    kind = loop.get("routeType", "thrilling")
+    if kind not in ROUTE_TYPES:
+        raise ValueError(f"{loop['id']}: routeType must be one of {', '.join(ROUTE_TYPES)}, not {kind!r}")
+    if kind != "thrilling":
+        extra = {k: v for k, v in (extra or {}).items() if k not in ("windingness", "hilliness")}
+    return kind, extra
 
 
 def out_and_back_choices(loop, log=print):
@@ -1370,17 +1390,29 @@ def _build_route(loop, key, home, extra, fetch=http_fetch, log=print):
         try:
             loop["approachMin"] = approach_min(home, loop["start"], key, fetch)
             loop["approachKey"] = APPROACH_VERSION
+            if ends_away(loop):  # a one-way day trip: the drive home is from its far end
+                time.sleep(0.3)
+                loop["approachEndMin"] = approach_min(home, loop["end"], key, fetch)
         except RuntimeError as e:
             warn.append(f"couldn't time the drive from home ({str(e)[:120]}); kept the old time")
     return route_doc, warn
+
+
+def ends_away(loop):
+    """A one-way day trip that ends away from its start: timed from home at both ends (approachEndMin)."""
+    return bool(loop.get("dayTrip") and loop.get("end") and not is_stretch(loop))
+
+
+def day_max(loop):
+    return DAY_TRIP_MAX if loop.get("dayTrip") else LOOP_MAX
 
 
 def limit_warnings(loop, route_doc):
     w = []
     if is_stretch(loop):
         pass  # build_stretch checks the stretch bar
-    elif not LOOP_MIN <= loop["loopMin"] <= LOOP_MAX:
-        w.append(f"{'loop' if loop.get('isLoop', True) else 'route'} time {loop['loopMin']} min is outside {LOOP_MIN}-{LOOP_MAX} min")
+    elif not LOOP_MIN <= loop["loopMin"] <= day_max(loop):
+        w.append(f"{'loop' if loop.get('isLoop', True) else 'route'} time {loop['loopMin']} min is outside {LOOP_MIN}-{day_max(loop)} min")
     if loop.get("approachMin") and loop["approachMin"] > APPROACH_MAX:
         w.append(f"approach {loop['approachMin']} min is over ~3 h")
     for s in route_doc["spurs"]:
@@ -1581,7 +1613,7 @@ def retime(loop, key, home, fetch=http_fetch, log=print):
     try:
         start = approach_min(home, loop["start"], key, fetch)
         end = None
-        if is_stretch(loop):
+        if is_stretch(loop) or ends_away(loop):
             time.sleep(0.3)
             end = approach_min(home, loop["end"], key, fetch)
     except RuntimeError as e:

@@ -934,6 +934,54 @@ class GpxTests(unittest.TestCase):
             self.assertEqual(n["route"], first + 3)  # as-is + no-repeat + one try at the U-turn
 
 
+class DayTripTests(unittest.TestCase):
+    """A drive marked dayTrip may run past LOOP_MAX (a whole day out), up to DAY_TRIP_MAX; nothing else may."""
+    RD = {"spurs": []}
+
+    def test_long_drive_warns_unless_it_is_a_day_trip(self):
+        loop = {"id": "t", "loopMin": 300, "isLoop": False}
+        self.assertTrue(any("outside 30-165" in w for w in B.limit_warnings(loop, self.RD)))
+        self.assertEqual(B.limit_warnings({**loop, "dayTrip": True}, self.RD), [])
+
+    def test_day_trip_still_has_a_ceiling(self):
+        loop = {"id": "t", "loopMin": B.DAY_TRIP_MAX + 1, "isLoop": False, "dayTrip": True}
+        self.assertTrue(any(f"outside 30-{B.DAY_TRIP_MAX}" in w for w in B.limit_warnings(loop, self.RD)))
+
+    def test_one_way_day_trip_is_timed_from_home_at_both_ends(self):
+        loop = {"id": "t", "dayTrip": True, "isLoop": False, "start": list(START), "end": [START[0] + 1, START[1]],
+                "loopMin": 300, "warnings": []}
+        calls = []
+        self.assertTrue(B.retime(loop, "KEY", [-96.80, 32.78], ApproachTests.fastest(100, calls), log=lambda *_: None))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((loop["approachMin"], loop["approachEndMin"]), (100, 100))
+        plain = {k: v for k, v in loop.items() if k not in ("dayTrip", "approachEndMin")}
+        calls = []
+        B.retime(plain, "KEY", [-96.80, 32.78], ApproachTests.fastest(100, calls), log=lambda *_: None)
+        self.assertEqual(len(calls), 1)  # an ordinary one-way drive: start only, as before
+        self.assertNotIn("approachEndMin", plain)
+
+    def test_route_type_fastest_is_used_for_every_request_and_drops_windingness(self):
+        loop = {"id": "t", "start": list(START), "via": [[START[0] + 0.05, START[1]]], "routeType": "fastest"}
+        urls = []
+
+        def fetch(url, body=None):
+            urls.append(url)
+            return fake_response()
+        B.build_waypoint_loop(loop, "KEY", {"windingness": "high"}, fetch, log=lambda *_: None)
+        self.assertTrue(urls)
+        for u in urls:
+            self.assertIn("routeType=fastest", u)
+            self.assertNotIn("windingness", u)
+        self.assertEqual(B.route_kind({"id": "t"}, {"windingness": "high"}), ("thrilling", {"windingness": "high"}))
+        with self.assertRaises(ValueError):
+            B.route_kind({"id": "t", "routeType": "shortest"}, {})
+
+    def test_route_type_changes_the_build_key_only_when_set(self):
+        loop = {"id": "t", "start": list(START), "via": []}
+        self.assertEqual(B.build_key(loop), B.build_key({**loop, "dayTrip": True}))
+        self.assertNotEqual(B.build_key(loop), B.build_key({**loop, "routeType": "fastest"}))
+
+
 class ApproachTests(unittest.TestCase):
     """The drive from home to the start: toll roads allowed, re-timed without rerouting."""
 
