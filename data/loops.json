@@ -2279,7 +2279,8 @@
    "buildKey": "b10e1407b1a5",
    "approachMin": 237,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "curvesKey": 2
   },
   {
    "id": "loop-spring-brenham",
@@ -2484,7 +2485,10 @@
    "buildKey": "a4e9e5c6530b",
    "approachMin": 184,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Fanthorp Inn State Historical Park"
+   ]
   },
   {
    "id": "loop-ok-indian-highway",
@@ -2516,26 +2520,22 @@
    ],
    "blurb": "Into the Kiamichi Mountains from the Clayton side: OK 144 east through the hills, then the Indian Highway (BIA 144) north over the mountain through the Honobia Creek woods, the twistiest road out here, with a hairpin or two. Back west down the Kiamichi River valley on US 271 past Tuskahoma, round Clayton on Tuskahoma Road.",
    "twisty": 4,
-   "curvyMi": 26.3,
-   "curvesKey": 2,
-   "loopMin": 74,
-   "loopMi": 67,
+   "curvyMi": 27.1,
+   "loopMin": 73,
+   "loopMi": 66,
    "roads": [
     "OK-144",
     "Indian Trl",
     "Indian Hwy",
     "US-271 S",
-    "Tuskahoma Rd",
-    "US Highway 271"
+    "Tuskahoma Rd"
    ],
    "routeBuilt": true,
-   "builtAt": "2026-12-17T08:32:27+00:00",
-   "buildKey": "56b7f8449769",
-   "approachMin": 148,
+   "builtAt": "2026-12-17T08:39:37+00:00",
+   "buildKey": "f176213a522e",
+   "approachMin": 149,
    "approachKey": 2,
-   "warnings": [
-    "drives ~0.6 km out and back (near 34.48326,-95.28123); move that point onto the loop"
-   ]
+   "warnings": []
   },
   {
    "id": "loop-ok-wilburton",
@@ -2647,7 +2647,14 @@
    "buildKey": "a7a922861f94",
    "approachMin": 164,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Winding Stair Mountain National Recreation Area",
+    "Talimena State Park",
+    "a viewpoint",
+    "Ouachita National Forest",
+    "Lake Carl Albert"
+   ]
   }
  ]
 }
