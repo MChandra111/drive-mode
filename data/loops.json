@@ -1610,27 +1610,36 @@
    "blurb": "A whole day out: north on US 77 from the overlook past Turner Falls, OK 77D's High Rd and Kay Starr Trail to Dougherty, OK 110 and OK 7 to Chickasaw's Travertine district, then west on OK 7 and one exit of I-44 to Medicine Park, up Mount Scott and across the Wichita Mountains refuge on OK 49. Ends at the Murphy USA in Lawton.",
    "routeBuilt": true,
    "twisty": 1,
-   "curvyMi": 30.3,
-   "loopMin": 253,
-   "loopMi": 189,
+   "curvyMi": 27.7,
+   "loopMin": 228,
+   "loopMi": 175,
    "roads": [
-    "US-77 S",
-    "US-77 N",
     "OK-77D",
     "S 3rd Ave",
     "B St",
     "OK-110",
     "OK-7",
-    "W 12th St"
+    "US-177 S",
+    "Veterans Lake Rd",
+    "Perimeter Rd"
    ],
-   "builtAt": "2026-12-17T02:20:44+00:00",
-   "buildKey": "9608b3cd111c",
-   "approachMin": 107,
+   "builtAt": "2026-12-17T02:59:52+00:00",
+   "buildKey": "ffe66a6b465c",
+   "approachMin": 102,
    "approachKey": 2,
-   "approachEndMin": 165,
+   "approachEndMin": 166,
    "warnings": [
-    "drives ~4.2 km out and back (via #1), kept: you asked to keep it",
-    "drives ~4.2 km out and back (via #10), kept: you asked to keep it"
+    "uses ~24.2 km of highway",
+    "drives ~0.1 km out and back (via #4), kept: you asked to keep it",
+    "drives ~4.2 km out and back (via #8), kept: you asked to keep it"
+   ],
+   "curvesKey": 2,
+   "stops": [
+    "Turner Falls Park",
+    "Chickasaw National Recreational Area",
+    "Chickasaw National Recreation Area",
+    "Fort Sill National Historic Site",
+    "James Arthur Manning State Fish Hatchery"
    ]
   }
  ]
