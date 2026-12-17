@@ -173,6 +173,12 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .tips { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
 .tips li { position: relative; padding-left: 26px; color: var(--muted); font-size: .93rem; line-height: 1.4; }
 .tips li::before { content: "i"; position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--muted); font: italic 700 11px/15px Georgia, serif; text-align: center; }
+.schedule { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); padding: 0 12px 10px; }
+.schedule summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.schedule table { border-collapse: collapse; width: 100%; font-size: .93rem; line-height: 1.35; }
+.schedule th { text-align: left; vertical-align: top; white-space: nowrap; padding: 5px 12px 5px 0; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.schedule td { padding: 5px 0; }
+.schedule tr + tr > * { border-top: 1px solid var(--line); }
 .buildnotes { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 4px; color: var(--muted); font-size: .85rem; }
 .buildnotes summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
 .buildnotes p { margin: 0 0 6px; }

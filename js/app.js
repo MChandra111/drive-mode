@@ -171,6 +171,9 @@ function chipsHtml(l, extra = "") {
 }
 const roadsLine = (l) => l.blurb || (l.roads && l.roads.length ? `Roads: ${l.roads.join(", ")}.` : "");
 // Parks, lakes and viewpoints the route passes (from the build), in the order you reach them.
+// A day trip's suggested day: [time, what] rows written with its plan in docs/trips/. Only for the way it was planned.
+const scheduleHtml = (l) => (l.schedule?.length && !l.rev ? `<details class="schedule" open><summary>Suggested day</summary>
+  <table>${l.schedule.map(([t, what]) => `<tr><th scope="row">${esc(t)}</th><td>${esc(what)}</td></tr>`).join("")}</table></details>` : "");
 const stopsLine = (l) => (l.stops?.length ? `Along the way: ${(l.rev ? [...l.stops].reverse() : l.stops).join(", ")}` : "");
 
 // ---------------------------------------------------------------- router
@@ -541,6 +544,7 @@ async function renderLoop(loop) {
     ${notes.length ? `<ul class="tips">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
     ${roadsLine(loop) ? `<p class="blurb" style="margin-top:12px">${esc(roadsLine(loop))}</p>` : ""}
     ${stopsLine(loop) ? `<p class="stops" style="margin-top:6px">${esc(stopsLine(loop))}</p>` : ""}
+    ${scheduleHtml(loop)}
     <p class="starts" style="margin-top:6px">Starts in ${esc(loop.startName)}${isStretch(loop) ? `, ends in ${esc(loop.endName)}` : ""}</p>
     <div class="stack">
       <button class="btn primary big" id="start">Start driving the ${what(loop)}</button>
