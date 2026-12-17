@@ -2485,6 +2485,104 @@
    "approachMin": 184,
    "approachKey": 2,
    "warnings": []
+  },
+  {
+   "id": "loop-ok-indian-highway",
+   "routeType": "fastest",
+   "order": 140,
+   "name": "Indian Highway & OK 144 Loop (SE OK)",
+   "startName": "US 271 south of Clayton, OK",
+   "start": [
+    -95.2855,
+    34.4792
+   ],
+   "via": [
+    [
+     -94.97893,
+     34.52232
+    ],
+    [
+     -95.02026,
+     34.58738
+    ],
+    [
+     -95.04247,
+     34.68427
+    ],
+    [
+     -95.24129,
+     34.62233
+    ]
+   ],
+   "blurb": "Into the Kiamichi Mountains from the Clayton side: OK 144 east through the hills, then the Indian Highway (BIA 144) north over the mountain through the Honobia Creek woods, the twistiest road out here, with a hairpin or two. Back west down the Kiamichi River valley on US 271 past Tuskahoma, round Clayton on Tuskahoma Road."
+  },
+  {
+   "id": "loop-ok-wilburton",
+   "routeType": "fastest",
+   "order": 141,
+   "name": "Talihina, Wilburton & OK 2 Loop (SE OK)",
+   "startName": "US 271 south of Talihina, OK",
+   "start": [
+    -95.04254,
+    34.73139
+   ],
+   "via": [
+    [
+     -95.04703,
+     34.80249
+    ],
+    [
+     -95.08153,
+     34.9242
+    ],
+    [
+     -95.31194,
+     34.81475
+    ],
+    [
+     -95.20473,
+     34.7313
+    ]
+   ],
+   "blurb": "Two mountain crossings: OK 82 north out of Talihina up over Winding Stair Mountain to Red Oak, US 270 across the valley to Wilburton, then OK 2 south back over the mountains past the Yourman wildlife area, and OK 1 along the Kiamichi River home to Talihina."
+  },
+  {
+   "id": "loop-ok-winding-stair",
+   "routeType": "fastest",
+   "order": 142,
+   "name": "Talihina & Winding Stair Loop (SE OK)",
+   "startName": "US 271 south of Talihina, OK",
+   "start": [
+    -95.04254,
+    34.73139
+   ],
+   "via": [
+    [
+     -94.94868,
+     34.80687
+    ],
+    [
+     -94.89496,
+     34.87863
+    ],
+    [
+     -94.85294,
+     34.94419
+    ],
+    [
+     -94.9723,
+     34.94937
+    ],
+    [
+     -95.08153,
+     34.9242
+    ],
+    [
+     -95.04703,
+     34.80249
+    ]
+   ],
+   "blurb": "The shorter way round Winding Stair Mountain from Talihina: US 271 north up through the Ouachita National Forest and down toward Wister, US 270 west along the foot of the mountain to Red Oak, then OK 82 back south over the top to Talihina."
   }
  ]
 }
