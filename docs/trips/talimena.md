@@ -11,6 +11,7 @@
 - **It's a line, not a loop, so nothing is driven twice.** The Talimena loop in the app goes back to Talihina along OK 63. This trip turns south at Big Cedar instead, onto US 259, which is the other good mountain road here (the Kiamichi Mountains, national forest all the way to Hochatown), and ends near the Texas line at Idabel, so the drive home is shorter than going back to Talihina.
 - **You start on the side you arrive from.** You come in from the west on OK 1 through Talihina, and the first pin is on OK 1 just after US 271 turns off: you drive straight into the drive, no turning round. It ends at a gas station on your way home.
 - **Morning on the ridge, sun behind you.** Driving east in the morning, the low winter sun is off to your right, not in your eyes; the vistas face south over the valleys. Coming back west on the ridge in late afternoon would be straight into the sun.
+- **It drives the area's best roads, by the road-discovery script** (run over Talihina–Mena–Broken Bow, 830 road sections): Talimena's middle on the ridge (OK 1 into AR 88) is **#1** (23 mi, 100% wooded, 7 stops along it), AR 88 from Queen Wilhelmina down to Mena **#2**, the western end of OK 1 **#4**, OK 259A in Beavers Bend **#5**, and US 259 either side of Big Cedar **#8** and **#26**. The same order holds when hills count double.
 - **Real stops, open on a winter Saturday:** the Talimena vistas (always open), Queen Wilhelmina's lodge and restaurant, Hochatown for lunch, Beavers Bend and the Forest Heritage Center.
 - **What you won't love:** the 2 h 50 min to get there (US 75 to Durant, then OK 43 and OK 2, which do have some hills); about 2 miles of Mena town streets to and from the gas station; and OK 259A in Beavers Bend is a park road (slow, cabins and park traffic), but it's a numbered through road past the river, not a campground road.
 
@@ -74,6 +75,11 @@ Three fill-ups, each under 170 miles. Mena is the only cheap gas in the mountain
 | 82–129 | US 259 | Big sweeping mountain highway through the national forest, then down to the lake |
 | 130–140 | OK 259A through Beavers Bend | Tight bends along the river, but a park road: slow, cabins, park traffic |
 | 140–156 | US 259 to Broken Bow and Idabel | Straight |
+
+## A curvier option, not in the route
+**Honobia Road (BIA 144)**, discovery's **#6**: 16 miles at 174°/mile, 91% wooded, from OK 63 west of Big Cedar south past Honobia to US 259 above Hochatown. It would replace about 25 miles of US 259 with more and tighter bends. I left it out: it's a narrow tribal road with trees close on both sides (short sightlines), I can't check its pavement from here, and US 259 already scores well and is the better road for views. If you want it, say so and I'll swap the pins (via OK 63 to the Honobia turn, then BIA 144). Worth rating US 259 on this trip first.
+
+Also near the ridge but left out: County Road 203 (#3, 2½ very tight miles down off Winding Stair Mountain), a dead end you'd drive twice.
 
 ## Backup plans
 - **Ice or snow on the ridge:** don't go. Talimena is 2,000–2,700 ft up, so it ices before the valleys do, and it isn't plowed quickly. Check ODOT and Arkansas DOT road conditions (and the forecast for Mena, not Dallas) the night before.
