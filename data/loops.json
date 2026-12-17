@@ -2491,10 +2491,10 @@
    "routeType": "fastest",
    "order": 140,
    "name": "Indian Highway & OK 144 Loop (SE OK)",
-   "startName": "US 271 south of Clayton, OK",
+   "startName": "OK 144 at US 271, south of Clayton, OK",
    "start": [
-    -95.2855,
-    34.4792
+    -95.28031,
+    34.48413
    ],
    "via": [
     [
