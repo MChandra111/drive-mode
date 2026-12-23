@@ -2098,6 +2098,89 @@
    ]
   },
   {
+   "id": "trip-wichitas",
+   "dayTrip": true,
+   "routeType": "fastest",
+   "allowRepeats": true,
+   "order": 115,
+   "name": "Wichita Mountains: Meers & Mount Scott (day trip)",
+   "startName": "Medicine Park, OK",
+   "start": [
+    -98.4978,
+    34.7275
+   ],
+   "via": [
+    [
+     -98.4864,
+     34.7493
+    ],
+    [
+     -98.53769,
+     34.78262
+    ],
+    [
+     -98.58048,
+     34.78103
+    ],
+    [
+     -98.62371,
+     34.71064
+    ],
+    [
+     -98.532004,
+     34.744513
+    ]
+   ],
+   "keepOutAndBack": [
+    4,
+    5
+   ],
+   "blurb": "The Wichita Mountains on their own: from Medicine Park up OK 58 past Lake Lawtonka to the Meers Store for a longhorn burger, down OK 115 into the wildlife refuge, OK 49 to the Visitor Center through bison country, then back east and up Mount Scott's switchbacks to the summit.",
+   "schedule": [
+    [
+     "7:40 am",
+     "Leave home, full tank"
+    ],
+    [
+     "9:45",
+     "Fuel: Murphy USA, Airport Dr, Wichita Falls"
+    ],
+    [
+     "10:50–11:10",
+     "Start: Medicine Park, a walk by the creek"
+    ],
+    [
+     "11:25–12:25",
+     "Lunch: Meers Store (bring cash)"
+    ],
+    [
+     "12:35–1:20",
+     "OK 115 and OK 49 to the refuge Visitor Center, bison on the way"
+    ],
+    [
+     "1:40–2:15",
+     "Mount Scott (weekend cars after noon: check first)"
+    ],
+    [
+     "2:30",
+     "End in Medicine Park"
+    ],
+    [
+     "3:30",
+     "Fuel: Murphy USA, Wichita Falls"
+    ],
+    [
+     "5:27",
+     "Sunset"
+    ],
+    [
+     "5:40 pm",
+     "Home"
+    ]
+   ],
+   "routeBuilt": false
+  },
+  {
    "id": "loop-ar-mena-mount-ida",
    "routeType": "fastest",
    "order": 130,
