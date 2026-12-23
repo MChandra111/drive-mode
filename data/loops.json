@@ -2178,7 +2178,37 @@
      "Home"
     ]
    ],
-   "routeBuilt": false
+   "routeBuilt": true,
+   "twisty": 4,
+   "curvyMi": 11.1,
+   "curvesKey": 2,
+   "loopMin": 56,
+   "loopMi": 32,
+   "roads": [
+    "OK-49",
+    "OK-58",
+    "NW Miller Rd",
+    "NW Meers Porter Hl",
+    "OK-115",
+    "W Lake Crescent Dr",
+    "Auto Bridge Rd",
+    "E Lake Dr"
+   ],
+   "stops": [
+    "Lake Jed Johnson",
+    "Wichita Mountains National Wildlife Refuge",
+    "Lake Lawtonka",
+    "Lake Elmer Thomas",
+    "Lake Elmer Thomas Recreation Area"
+   ],
+   "builtAt": "2026-12-23T01:37:20+00:00",
+   "buildKey": "06e4dd3de83c",
+   "approachMin": 178,
+   "approachKey": 2,
+   "warnings": [
+    "drives ~5.1 km out and back (via #4), kept: you asked to keep it",
+    "drives ~4.2 km out and back (via #5), kept: you asked to keep it"
+   ]
   },
   {
    "id": "loop-ar-mena-mount-ida",
@@ -2618,7 +2648,14 @@
    "buildKey": "f176213a522e",
    "approachMin": 149,
    "approachKey": 2,
-   "warnings": []
+   "warnings": [],
+   "stops": [
+    "Honobia Creek Wildlife Management Area",
+    "Pushmataha Wildlife Management Area",
+    "Clayton Lake State Recreation Area",
+    "Clayton Lake"
+   ],
+   "curvesKey": 2
   },
   {
    "id": "loop-ok-wilburton",
@@ -2737,7 +2774,8 @@
     "a viewpoint",
     "Ouachita National Forest",
     "Lake Carl Albert"
-   ]
+   ],
+   "curvesKey": 2
   }
  ]
 }
